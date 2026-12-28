@@ -1,0 +1,68 @@
+NOSTALGIC VU 1.1.0
+Medidor analógico para Windows 10 y 11 (64 bits), formato VST3
+Nostalgic Plugins - gratuito
+
+
+INSTALAR
+Cierra tu programa de audio y abre el instalador. Eso es todo.
+Para quitarlo: Configuración de Windows > Aplicaciones > Nostalgic VU.
+
+A mano: copia la carpeta "Nostalgic VU.vst3" completa en
+   C:\Program Files\Common Files\VST3
+Si en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan.
+
+Windows puede avisar que el archivo viene de internet o de un editor
+desconocido, porque el plugin no tiene firma digital.
+
+
+MODOS
+VU     Volumen promedio (300 ms). 0 VU = el valor de la pantalla, en dBFS.
+PPM    Picos: sube rápido y baja lento. La marca 4 = el valor de la pantalla.
+dBFS   Nivel digital de pico. La pantalla guarda el máximo.
+SPL    Presión sonora. Necesita calibración (ver abajo).
+GR     Reducción de ganancia de un compresor (ver abajo).
+
+El plugin solo mide: el audio sale igual que como entra.
+
+
+CONTROLES
+Pantalla  Muestra el modo y el valor. Un clic abre el menú: medición, uno o
+          dos medidores, enlace para GR y tamaño de la ventana.
+CAL       Calibra el medidor. Arrastra hacia arriba o abajo.
+          Shift = ajuste fino. Doble clic = valor original.
+          En dBFS no actúa, porque el 0 es fijo.
+RANGE     Escala normal, amplia, fina o mínima. Un clic pasa a la siguiente.
+Medidor   Un clic en la carátula borra el pico máximo.
+PEAK      Se enciende cuando la señal llega a -1 dBFS.
+Con un solo medidor se muestra el canal más fuerte.
+
+
+MEDIR REDUCCIÓN DE GANANCIA
+En el mismo canal, en este orden:
+   1. Nostalgic VU (en cualquier modo que no sea GR)
+   2. Tu compresor
+   3. Otro Nostalgic VU, en modo GR
+Se conectan solos. La aguja descansa en 0 y baja según cuánto comprime.
+
+La aguja nunca pasa de 0. Si el compresor suma ganancia (make-up), el medidor
+la descubre y la descuenta apenas suena una parte donde no comprime. También
+descubre solo el retardo del compresor. Dale un par de segundos de música.
+
+Si cambias el make-up: menú > Poner la aguja en 0 ahora, en una parte sin
+compresión. Si el compresor nunca deja de comprimir, corrige con CAL.
+
+Si dice NO LINK, falta el primer Nostalgic VU o el audio está detenido.
+Si usas GR en varios canales y no se conectan solos, elige en los dos
+medidores del canal el mismo número de enlace, distinto para cada canal.
+
+
+CALIBRAR SPL
+1. Reproduce ruido rosa a -20 dBFS RMS por tus monitores.
+2. Mídelo en tu lugar de escucha con un sonómetro (o una app del celular).
+3. En modo SPL, gira CAL hasta que la aguja marque lo mismo.
+La lectura vale mientras no cambies el volumen de los monitores. Es una
+referencia de trabajo, no un sonómetro certificado.
+
+
+Hecho con JUCE (juce.com). VST es una marca de Steinberg Media Technologies GmbH.
+Tipografía Michroma, licencia SIL Open Font License 1.1.
