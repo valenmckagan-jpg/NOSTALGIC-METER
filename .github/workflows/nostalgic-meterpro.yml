@@ -1,0 +1,27 @@
+name: Nostalgic Meter Pro
+on: [push, workflow_dispatch]
+env:
+  BUSCAR: 'find . -name CMakeLists.txt -not -path "./b/*" | while read -r f; do v=$(sed -n "s/^project(NostalgicMeterPro VERSION \([0-9.]*\).*/\1/p" "$f"); if [ -n "$v" ]; then echo "$v $(dirname "$f")"; fi; done | sort -V | tail -1'
+jobs:
+  plugin:
+    runs-on: windows-latest
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: r=$(eval "$BUSCAR"); echo "Version $r"; echo "D=${r#* }" >> $GITHUB_ENV
+      - run: cmake -S "$D" -B b -A x64
+      - run: cmake --build b --config Release --target NostalgicMeterPro_VST3 --parallel
+      - run: mkdir d && cp -r b/NostalgicMeterPro_artefacts/Release/VST3/*.vst3 "$D/LEEME.txt" d/
+      - uses: actions/upload-artifact@v4
+        with: {name: MeterPro-suelto, path: d}
+  instalador:
+    needs: plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: MeterPro-suelto, path: d}
+      - run: sudo apt-get update -q && sudo apt-get install -yq nsis
+      - run: r=$(eval "$BUSCAR"); D="${r#* }"; makensis -DVERSION=${r%% *} "-DORIGEN=$PWD/d" "$D/Instalador/instalador.nsi" && mv "$D"/Instalador/*.exe .
+      - uses: actions/upload-artifact@v4
+        with: {name: INSTALADOR-Nostalgic-Meter-Pro, path: "*.exe"}
