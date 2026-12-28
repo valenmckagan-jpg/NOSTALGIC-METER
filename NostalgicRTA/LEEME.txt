@@ -1,0 +1,47 @@
+NOSTALGIC RTA 1.0.0
+Analizador de espectro para Windows 10 y 11 (64 bits), formato VST3
+Nostalgic Plugins - gratuito
+
+
+INSTALAR
+Cierra tu programa de audio y abre el instalador. Eso es todo.
+Para quitarlo: Configuración de Windows > Aplicaciones > Nostalgic RTA.
+
+A mano: copia la carpeta "Nostalgic RTA.vst3" completa en
+   C:\Program Files\Common Files\VST3
+Si en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan.
+
+Windows puede avisar que el archivo viene de internet o de un editor
+desconocido, porque el plugin no tiene firma digital.
+
+
+PANTALLA
+SPECTRUM  Nivel de cada banda, en dBFS RMS. Con ruido rosa se ve plano.
+MASTER    Barra clara = RMS (300 ms). Barra oscura = pico. Raya suelta =
+          pico máximo. Desde -6 dBFS pasa a rojo.
+PEAK      Pico máximo de cada canal desde el último RESET.
+RMS       Nivel RMS del momento. Una senoide a 0 dBFS marca -3.0.
+
+El plugin solo mide: el audio sale igual que como entra.
+
+
+CONTROLES
+BANDS      31 bandas (tercio de octava) o 10 bandas (octava).
+RESPONSE   Rápida (125 ms) o lenta (1 segundo).
+PEAK HOLD  Muestra u oculta la raya de los picos.
+RESET      Borra los picos.
+FREEZE     Congela la pantalla. El sonido sigue normal.
+GAIN       Sube o baja lo que se ve en el espectro, no el sonido. La escala
+           de la izquierda cambia sola, así que la lectura sigue siendo real.
+           Doble clic = 0 dB.
+RANGE      Escala de 80, 60, 40 o 20 dB. Un clic pasa a la siguiente.
+
+MENU, o clic derecho en cualquier lugar:
+   Aspecto negro o aluminio, color de los LEDs (celeste, verde o naranja),
+   bandas, canal del espectro (L+R, L o R), retención de picos y tamaño.
+
+El aspecto y el color se guardan con cada proyecto.
+
+
+Hecho con JUCE (juce.com). VST es una marca de Steinberg Media Technologies GmbH.
+Tipografía Michroma, licencia SIL Open Font License 1.1.
