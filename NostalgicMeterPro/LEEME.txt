@@ -1,0 +1,56 @@
+NOSTALGIC METER PRO 1.0.0
+Medidor para Windows 10 y 11 (64 bits), formato VST3
+Nostalgic Plugins - gratuito
+
+
+INSTALAR
+Cierra tu programa de audio y abre el instalador. Eso es todo.
+Para quitarlo: Configuración de Windows > Aplicaciones > Nostalgic Meter Pro.
+
+A mano: copia la carpeta "Nostalgic Meter Pro.vst3" completa en
+   C:\Program Files\Common Files\VST3
+Si en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan.
+
+Windows puede avisar que el archivo viene de internet o de un editor
+desconocido, porque el plugin no tiene firma digital.
+
+
+LO BÁSICO
+MENU       Arriba se elige la pantalla; abajo aparecen sus opciones.
+VALORES    Todos los números en naranja del menú se pueden escribir: clic,
+           valor, Enter. Escape cancela. Vale "12k", "0,5" o "0.5".
+           Doble clic en una barra = valor original.
+           La rueda del mouse también cambia el valor.
+PHASE      Correlación total: +1 en fase, 0 sin relación, -1 contrafase.
+BALANCE    Porcentaje de nivel de L y de R.
+FREEZE     Congela la pantalla. El sonido sigue normal.
+
+El plugin solo mide: el audio sale igual que como entra.
+
+
+PANTALLAS
+VU METER       VU, PPM, dBFS o SPL, con uno o dos medidores.
+               La calibración dice cuántos dBFS equivalen a 0 VU.
+GONIOMETER     Vertical = mono. Horizontal = contrafase.
+OSCILLOSCOPE   Rueda = zoom horizontal. Shift + rueda = zoom vertical.
+               Trigger deja quieta la onda. Canales L, R, L+R, MID y SIDE.
+CORRELATOR     Correlación por frecuencia, en 4, 10 o 31 bandas.
+               Con 4 bandas se pueden mover los cortes.
+FFT ANALYZER   Curva: inclinación de 0 a 12 dB por octava, con giro en 1 kHz.
+                  0 = nivel real de cada frecuencia. 3 = ruido rosa plano.
+               Graves / Agudos: desde y hasta qué frecuencia se mira
+                  (1 Hz a 96 kHz). La línea roja es Nyquist: con un proyecto
+                  a 48 kHz no hay audio por encima de 24 kHz.
+               Block size: 512 a 65536 muestras. Más grande = más detalle en
+                  graves, pero más lento. AUTO combina dos tamaños.
+               16, 24 o 32 BIT: el piso de la escala (-96, -144 o -192 dBFS).
+               A, B, C, D: clic captura el promedio de los últimos 3
+                  segundos. Otro clic la oculta o la muestra. Clic derecho la
+                  borra. CLR borra todas. Se guardan con el proyecto.
+
+ASPECTO Y COLOR   Frente negro o aluminio, color de los LEDs y tamaño.
+                  También se agranda arrastrando la esquina de abajo.
+
+
+Hecho con JUCE (juce.com). VST es una marca de Steinberg Media Technologies GmbH.
+Tipografía Michroma, licencia SIL Open Font License 1.1.
