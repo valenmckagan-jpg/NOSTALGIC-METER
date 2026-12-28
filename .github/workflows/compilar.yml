@@ -1,0 +1,33 @@
+name: Compilar VST3
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows 64 bits
+    runs-on: windows-latest
+    steps:
+      - name: Bajar el código
+        uses: actions/checkout@v4
+
+      - name: Preparar
+        run: cmake -B build -A x64
+
+      - name: Compilar
+        run: cmake --build build --config Release --target NostalgicVU_VST3 --parallel
+
+      - name: Armar la carpeta de descarga
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force descarga | Out-Null
+          Copy-Item -Recurse "build/NostalgicVU_artefacts/Release/VST3/Nostalgic VU.vst3" descarga/
+          Copy-Item LEEME.txt descarga/
+
+      - name: Subir el plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nostalgic-VU-Windows
+          path: descarga
+          if-no-files-found: error
