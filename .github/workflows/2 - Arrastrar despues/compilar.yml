@@ -1,0 +1,89 @@
+name: Compilar VST3
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Plugin
+    runs-on: windows-latest
+    steps:
+      - name: Bajar el código
+        uses: actions/checkout@v4
+
+      - name: Preparar
+        run: cmake -B build -A x64
+
+      - name: Compilar
+        run: cmake --build build --config Release --target NostalgicVU_VST3 --parallel
+
+      - name: Armar la carpeta de descarga
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force descarga | Out-Null
+          Copy-Item -Recurse "build/NostalgicVU_artefacts/Release/VST3/Nostalgic VU.vst3" descarga/
+          Copy-Item LEEME.txt descarga/
+
+      - name: Subir el plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nostalgic-VU-Windows
+          path: descarga
+          if-no-files-found: error
+
+  instalador:
+    name: Instalador
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Traer el plugin compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: Nostalgic-VU-Windows
+          path: descarga
+
+      - name: Armar el instalador
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q nsis
+          VERSION=$(sed -n 's/^project(NostalgicVU VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          test -n "$VERSION"
+          makensis -V3 -DVERSION="$VERSION" -DORIGEN="$PWD/descarga" Instalador/instalador.nsi
+
+      - name: Subir el instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nostalgic-VU-Instalador
+          path: Instalador/*.exe
+          if-no-files-found: error
+
+  probar:
+    name: Probar el instalador en Windows
+    needs: instalador
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nostalgic-VU-Instalador
+
+      - name: Instalar, reinstalar y desinstalar
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem *.exe)[0].FullName
+          $dll = "$env:CommonProgramFiles\VST3\Nostalgic VU.vst3\Contents\x86_64-win\Nostalgic VU.vst3"
+          $app = "$env:ProgramFiles\Nostalgic Plugins\Nostalgic VU"
+          $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NostalgicVU"
+          foreach ($vez in 1, 2) {
+            $p = Start-Process $exe -ArgumentList '/S' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "El instalador terminó con código $($p.ExitCode)" }
+            if (-not (Test-Path $dll)) { throw "Falta el plugin" }
+            if (-not (Test-Path "$app\LEEME.txt")) { throw "Falta la guía" }
+            if (-not (Test-Path $key)) { throw "No aparece en Aplicaciones de Windows" }
+          }
+          Start-Process "$app\Desinstalar.exe" -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and ((Test-Path $dll) -or (Test-Path $app)); $i++) { Start-Sleep 1 }
+          if ((Test-Path $dll) -or (Test-Path $app) -or (Test-Path $key)) { throw "Quedaron restos al desinstalar" }
+          Write-Host "Todo bien"
