@@ -1,5 +1,5 @@
-NOSTALGIC METER PRO 1.0.0
-Medidor para Windows 10 y 11 (64 bits), formato VST3
+NOSTALGIC METER PRO 1.1.0
+Medidor para Windows 10 y 11 (64 bits): plugin VST3 y programa independiente
 Nostalgic Plugins - gratuito
 
 
@@ -13,6 +13,24 @@ Si en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan.
 
 Windows puede avisar que el archivo viene de internet o de un editor
 desconocido, porque el plugin no tiene firma digital.
+
+
+MEDIR LA PLACA DE AUDIO, SIN DAW
+Abre Nostalgic Meter Pro desde el escritorio y entra en MENU > AUDIO:
+Driver      ASIO es el de tu interfaz (por ejemplo MOTU). Windows usa las
+            entradas que muestra Windows.
+Placa       La interfaz que quieres medir.
+Entrada     Qué entrada física va a L y cuál a R. Para medir una sola,
+L y R       elige la misma en las dos.
+Frecuencia  Al abrir usa las que ya tiene la placa. Si las cambias, cambian
+y Buffer    para toda la placa, también para los otros programas.
+PANEL DEL DRIVER abre la configuración del fabricante.
+
+El programa solo escucha: no manda sonido a las salidas.
+La próxima vez recuerda la placa y las entradas.
+Luz roja o sin señal: revisa que otro programa no tenga tomado el driver, y en
+Windows, Configuración > Privacidad > Micrófono, que las aplicaciones de
+escritorio tengan permiso.
 
 
 LO BÁSICO
@@ -52,5 +70,6 @@ ASPECTO Y COLOR   Frente negro o aluminio, color de los LEDs y tamaño.
                   También se agranda arrastrando la esquina de abajo.
 
 
-Hecho con JUCE (juce.com). VST es una marca de Steinberg Media Technologies GmbH.
+Hecho con JUCE (juce.com). VST y ASIO son marcas de Steinberg Media
+Technologies GmbH.
 Tipografía Michroma, licencia SIL Open Font License 1.1.

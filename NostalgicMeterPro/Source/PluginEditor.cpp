@@ -113,6 +113,7 @@ MeterProEditor::MeterProEditor (MeterProProcessor& p)
 MeterProEditor::~MeterProEditor()
 {
     stopTimer();
+    if (audio != nullptr) juce::PopupMenu::dismissAllActiveMenus();
     field.onFocusLost = nullptr;
     proc.editorsOpen.fetch_sub (1);
     if (dragging.isNotEmpty()) proc.state.getParameter (dragging)->endChangeGesture();
@@ -318,7 +319,7 @@ String MeterProEditor::layoutKey() const
     String k;
     for (auto* p : proc.getParameters())
         if (auto* q = dynamic_cast<juce::AudioProcessorParameterWithID*> (p)) k << q->getValue() << ',';
-    k << (int) menuOpen << (int) skinTab << proc.skin.load() << proc.tint.load() << 'z' << juce::roundToInt (proc.zoom.load() * 100.0f) << 'r' << proc.ring.rate.load();
+    k << (int) menuOpen << (int) skinTab << (int) audioTab << (audio != nullptr ? audio->revision() : 0) << 'a' << proc.skin.load() << proc.tint.load() << 'z' << juce::roundToInt (proc.zoom.load() * 100.0f) << 'r' << proc.ring.rate.load();
     for (auto& c : proc.captures) k << (c.used() ? (c.visible ? 'v' : 'h') : '-');
     return k;
 }
@@ -364,7 +365,7 @@ void MeterProEditor::layout()
     if (proc.choice ("freeze") == 1 && v != viewFFT) addTag (x, "FREEZE", nullptr);
     tagsEnd = x;
 
-    button ({ 644, 14, 72, 20 }, "MENU", "menu", menuOpen, [this] { menuOpen = ! menuOpen; skinTab = false; });
+    button ({ 644, 14, 72, 20 }, "MENU", "menu", menuOpen, [this] { menuOpen = ! menuOpen; skinTab = audioTab = false; });
 
     if (v == viewFFT)
     {
@@ -386,11 +387,37 @@ void MeterProEditor::layout()
     if (! menuOpen) return;
 
     // Panel lateral: arriba la pantalla, abajo solo las opciones de esa pantalla
-    for (int i = 0; i <= numViews; ++i)
+    const bool other = skinTab || audioTab;
+    for (int i = 0; i < numViews; ++i)
+        button ({ 487, 46.0f + 22.0f * (float) i, 228, 22 }, viewName (i), "view", ! other && v == i,
+                [this, i] { skinTab = audioTab = false; setParam ("view", (float) i); });
+    const float lastY = 46.0f + 22.0f * (float) numViews;
+    if (audio == nullptr) button ({ 487, lastY, 228, 22 }, "ASPECTO Y COLOR", "view", skinTab, [this] { skinTab = true; });
+    else
     {
-        const bool isLook = i == numViews;
-        button ({ 487, 46.0f + 22.0f * (float) i, 228, 22 }, isLook ? String ("ASPECTO Y COLOR") : String (viewName (i)), "view", isLook ? skinTab : (! skinTab && v == i),
-                [this, i, isLook] { skinTab = isLook; if (! isLook) setParam ("view", (float) i); });
+        button ({ 487, lastY, 114, 22 }, "AUDIO", "view", audioTab, [this] { audioTab = true; skinTab = false; });
+        button ({ 601, lastY, 114, 22 }, "ASPECTO", "view", skinTab, [this] { skinTab = true; audioTab = false; });
+    }
+
+    if (audioTab)
+    {
+        float y = 189;
+        for (auto& r : audio->rows())
+        {
+            Hit t; t.area = { 498, y, 70, 20 }; t.id = "label"; t.text = r.title;
+            hits.push_back (t);
+            const Rect area (572, y, 132, 20);
+            const bool any = ! r.names.isEmpty();
+            button (area, r.on >= 0 && r.on < r.names.size() ? r.names[r.on] : (any ? "Elegir..." : "-"), "box", any,
+                    any ? std::function<void()> ([this, area, r] { showChoices (area, r.names, r.on, r.pick); }) : nullptr,
+                    r.on >= 0 && r.on < r.names.size() ? r.names[r.on] : String());
+            y += 26;
+        }
+        Hit s; s.area = { 498, 347, 206, 18 }; s.id = "status"; s.text = audio->status(); s.on = audio->working() && s.text == "Midiendo";
+        s.tip = s.text;
+        hits.push_back (s);
+        if (audio->hasPanel()) button ({ 498, 375, 206, 24 }, "PANEL DEL DRIVER", "option", false, [this] { audio->showPanel(); });
+        return;
     }
 
     struct Row { String title; juce::StringArray names; int on = -1; std::function<void (int)> pick; const char* sliderId = nullptr; };
@@ -498,6 +525,25 @@ void MeterProEditor::layout()
         }
         y += heightOf (r) + gap;
     }
+}
+
+String MeterProEditor::fitted (const String& t, float size, float width) const
+{
+    if (textWidth (t, size) <= width) return t;
+    auto s = t;
+    while (s.length() > 1 && textWidth (s + "...", size) > width) s = s.dropLastCharacters (1);
+    return s.trimEnd() + "...";
+}
+
+void MeterProEditor::showChoices (Rect area, const juce::StringArray& names, int on, std::function<void (int)> pick)
+{
+    juce::PopupMenu m;
+    for (int i = 0; i < names.size(); ++i) m.addItem (i + 1, names[i], true, i == on);
+    look.menuFont = juce::Font (juce::FontOptions (face).withPointHeight (juce::jlimit (8.0f, 15.0f, 9.0f * scale())));
+    m.setLookAndFeel (&look);
+    const auto r = (area * scale()).toNearestInt();
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (r)).withMinimumWidth (r.getWidth()).withMaximumNumColumns (1),
+                     [pick, safe = juce::Component::SafePointer<MeterProEditor> (this)] (int k) { if (k > 0 && safe != nullptr) pick (k - 1); });
 }
 
 const MeterProEditor::Hit* MeterProEditor::hitAt (juce::Point<float> p) const
@@ -613,6 +659,22 @@ void MeterProEditor::drawPanel (juce::Graphics& g) const
         {
             if (h.on) { g.setColour (c.lit); g.fillRect (h.area); }
             drawText (g, h.text, h.area.getX() + 11, mid.y, 10, h.on ? night : panelInk, -1);
+        }
+        else if (h.id == "label") drawText (g, h.text, h.area.getX(), mid.y, 9, panelInk, -1);
+        else if (h.id == "box")
+        {
+            g.setColour (Colour (0xff05080a)); g.fillRoundedRectangle (h.area, 3);
+            g.setColour (Colour (0xff33506a)); g.drawRoundedRectangle (h.area.reduced (0.6f), 3, 1.2f);
+            drawText (g, fitted (h.text, 9, h.area.getWidth() - 28), h.area.getX() + 7, mid.y, 9, h.on ? amber : panelInk.withAlpha (0.4f), -1);
+            juce::Path p;
+            const float ax = h.area.getRight() - 11;
+            p.addTriangle (ax - 4, mid.y - 2.5f, ax + 4, mid.y - 2.5f, ax, mid.y + 3);
+            g.setColour (panelInk.withAlpha (h.on ? 0.9f : 0.25f)); g.fillPath (p);
+        }
+        else if (h.id == "status")
+        {
+            g.setColour (h.on ? Colour (0xff4dff6e) : red); g.fillEllipse (h.area.getX() + 1, mid.y - 3.5f, 7, 7);
+            drawText (g, fitted (h.text, 9, h.area.getWidth() - 16), h.area.getX() + 15, mid.y, 9, panelInk, -1);
         }
         else if (h.id == "title") drawText (g, h.text, h.area.getX(), mid.y, 9.5f, c.lit, -1);
         else if (h.id == "option")

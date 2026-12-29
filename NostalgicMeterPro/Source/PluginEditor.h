@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "Scales.h"
+#include "AudioControl.h"
 #include <functional>
 
 struct NostalgicLook : public juce::LookAndFeel_V4
@@ -11,7 +12,13 @@ struct NostalgicLook : public juce::LookAndFeel_V4
         setColour (juce::TooltipWindow::backgroundColourId, dark);
         setColour (juce::TooltipWindow::textColourId, text);
         setColour (juce::TooltipWindow::outlineColourId, juce::Colour (0xff33506a));
+        setColour (juce::PopupMenu::backgroundColourId, dark);
+        setColour (juce::PopupMenu::textColourId, text);
+        setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xff28546e));
+        setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
     }
+    juce::Font getPopupMenuFont() override { return menuFont; }
+    juce::Font menuFont { juce::FontOptions (14.0f) };
 };
 
 class MeterProEditor : public juce::AudioProcessorEditor,
@@ -33,8 +40,12 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     juce::String getTooltip() override;
 
+    // Solo en el programa independiente: agrega al menu la eleccion de la placa
+    void setAudio (AudioControl* a) { audio = a; }
+    void openAudio() { menuOpen = true; skinTab = false; audioTab = audio != nullptr; }
+
     // Para las pruebas
-    void openMenu (bool on, bool look = false) { menuOpen = on; skinTab = look; }
+    void openMenu (bool on, bool look = false) { menuOpen = on; skinTab = look; audioTab = false; }
     bool typeValue (const juce::String& id, const juce::String& text);
     void capture (int slot);
     juce::Point<int> centreOf (const juce::String& what);
@@ -59,6 +70,8 @@ private:
     juce::String layoutKey() const;
     void rebuild (float pixelScale);
     void applySize();
+    void showChoices (Rect area, const juce::StringArray&, int on, std::function<void (int)>);
+    juce::String fitted (const juce::String&, float size, float width) const;
 
     // Dibujo fijo
     void drawStatic (juce::Graphics&);
@@ -116,7 +129,8 @@ private:
     float cacheScale = 0;
     juce::String cacheKey;
     juce::uint32 resizedAt = 0;
-    bool draft = false, menuOpen = false, skinTab = false;
+    bool draft = false, menuOpen = false, skinTab = false, audioTab = false;
+    AudioControl* audio = nullptr;
 
     std::vector<Hit> hits;
     juce::TextEditor field;

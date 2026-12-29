@@ -1,6 +1,7 @@
 // Pruebas del motor y de la interfaz. No forma parte del plugin.
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
+#include "../App/AudioHost.h"
 #include <iostream>
 #include <thread>
 
@@ -42,6 +43,59 @@ static void save (const juce::Image& img, const juce::File& f) { juce::FileOutpu
 static juce::Image snap (juce::Component& c, float s = 1.0f) { return c.createComponentSnapshot (c.getLocalBounds(), true, s); }
 static void wait (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
+// Placa de mentira con 6 entradas y driver propio, para probar el programa independiente
+struct FakeDevice final : juce::AudioIODevice, juce::Thread
+{
+    FakeDevice (const juce::String& n, const juce::String& t) : AudioIODevice (n, t), Thread ("placa") {}
+    ~FakeDevice() override { close(); }
+    juce::StringArray getOutputChannelNames() override { return { "Out 1", "Out 2" }; }
+    juce::StringArray getInputChannelNames() override { return { "Mic/Guitar 1", "Mic/Guitar 2", "Mic 3", "Mic 4", "SPDIF L", "SPDIF R" }; }
+    juce::Array<double> getAvailableSampleRates() override { return { 44100, 48000, 88200, 96000 }; }
+    juce::Array<int> getAvailableBufferSizes() override { return { 64, 128, 256, 512, 1024 }; }
+    int getDefaultBufferSize() override { return 256; }
+    juce::String open (const juce::BigInteger& i, const juce::BigInteger& o, double r, int b) override { if (needsOutputs && o.isZero()) return "sin salidas no abre"; in = i; out = o; rate = r; size = b; opened = true; return {}; }
+    void close() override { stop(); opened = false; }
+    bool isOpen() override { return opened; }
+    void start (juce::AudioIODeviceCallback* c) override { cb = c; cb->audioDeviceAboutToStart (this); startThread(); }
+    void stop() override { stopThread (2000); if (cb != nullptr) { auto* c = cb; cb = nullptr; c->audioDeviceStopped(); } }
+    bool isPlaying() override { return cb != nullptr; }
+    juce::String getLastError() override { return {}; }
+    int getCurrentBufferSizeSamples() override { return size; }
+    double getCurrentSampleRate() override { return rate; }
+    int getCurrentBitDepth() override { return 24; }
+    juce::BigInteger getActiveOutputChannels() const override { return out; }
+    juce::BigInteger getActiveInputChannels() const override { return in; }
+    int getOutputLatencyInSamples() override { return 0; }
+    int getInputLatencyInSamples() override { return 0; }
+    bool hasControlPanel() const override { return true; }
+    void run() override      // entrada n = tono de 1 kHz a -10 n dBFS
+    {
+        juce::AudioBuffer<float> a (6, size), b (2, size); double ph = 0;
+        while (! threadShouldExit())
+        {
+            for (int i = 0; i < size; ++i, ph += 6.283185307 * 1000 / rate) for (int c = 0; c < 6; ++c) a.setSample (c, i, (float) (std::pow (10.0, -(c + 1) / 2.0) * std::sin (ph)));
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < size; ++i) b.setSample (c, i, 9.0f);
+            cb->audioDeviceIOCallbackWithContext (a.getArrayOfReadPointers(), 6, b.getArrayOfWritePointers(), out.countNumberOfSetBits(), size, {});
+            if (! out.isZero()) outputPeak = std::max (outputPeak.load(), b.getMagnitude (0, size));
+            sleep ((int) (1000.0 * size / rate));
+        }
+    }
+    juce::BigInteger in, out; double rate = 96000; int size = 256; bool opened = false; juce::AudioIODeviceCallback* cb = nullptr;
+    static inline bool needsOutputs = false; static inline std::atomic<float> outputPeak { 0 };
+};
+struct FakeType final : juce::AudioIODeviceType
+{
+    FakeType (const juce::String& t, juce::StringArray n) : AudioIODeviceType (t), names (n) {}
+    void scanForDevices() override {}
+    juce::StringArray getDeviceNames (bool) const override { return names; }
+    int getDefaultDeviceIndex (bool) const override { return 0; }
+    int getIndexOfDevice (juce::AudioIODevice* d, bool) const override { return d != nullptr ? names.indexOf (d->getName()) : -1; }
+    bool hasSeparateInputsAndOutputs() const override { return false; }
+    juce::AudioIODevice* createDevice (const juce::String& o, const juce::String& i) override { ++created; return new FakeDevice (o.isNotEmpty() ? o : i, getTypeName()); }
+    void change (juce::StringArray n) { names = n; callDeviceChangeListeners(); }
+    juce::StringArray names; int created = 0;
+};
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -69,6 +123,13 @@ int main (int argc, char** argv)
         return 0;
     }
 
+    if (what == "placa")     // ventana con la placa simulada, para probar las listas con el mouse
+    {
+        const auto file = juce::File::createTempFile (".settings"); juce::PropertiesFile::Options o; juce::PropertiesFile cfg (file, o); MeterProProcessor p; AudioHost::Types t; t.emplace_back (new FakeType ("ASIO", { "MOTU Audio ASIO" })); t.emplace_back (new FakeType ("Windows Audio", { "Mic" }));
+        AudioHost h (p, cfg, std::move (t)); h.start(); std::unique_ptr<MeterProEditor> ed (dynamic_cast<MeterProEditor*> (p.createEditor())); ed->setAudio (&h); ed->openAudio(); ed->addToDesktop (0); ed->setTopLeftPosition (0, 0); ed->setVisible (true);
+        wait (juce::String (argv[2]).getIntValue()); std::cout << "driver=" << h.rows()[0].on << " L=" << h.rows()[2].on << " R=" << h.rows()[3].on << std::endl; ed.reset(); file.deleteFile(); return 0;
+    }
+
     if (what == "ventana")   // para probar con mouse y teclado de verdad
     {
         MeterProProcessor p; p.prepareToPlay (48000, 512); set (p, "view", (float) juce::String (argv[3]).getIntValue());
@@ -78,6 +139,33 @@ int main (int argc, char** argv)
         while (juce::Time::getMillisecondCounter() < end) { g.fill (b); p.processBlock (b, midi); wait (10); }
         std::cout << "FINAL"; for (auto* id : { "view", "zh", "zv", "tilt", "flo", "fhi", "bits" }) std::cout << " " << id << "=" << p.value (id); std::cout << " capA=" << (int) p.captures[0].used() << (int) p.captures[0].visible << std::endl;
         return 0;
+    }
+
+    std::cout << "--- Programa independiente\n";
+    {
+        const auto file = juce::File::createTempFile (".settings"); juce::PropertiesFile::Options o; juce::PropertiesFile cfg (file, o);
+        FakeType* asio = nullptr; FakeType* win = nullptr;
+        auto types = [&] { AudioHost::Types t; asio = new FakeType ("ASIO", { "MOTU Audio ASIO", "ASIO4ALL v2" }); win = new FakeType ("Windows Audio", { juce::String::fromUTF8 ("Micrófono (MOTU 4pre)") }); t.emplace_back (asio); t.emplace_back (win); return t; };
+        MeterProProcessor p; set (p, "vumode", 2);
+        {
+            AudioHost h (p, cfg, types());
+            check ("Primera vez: muestra el panel de audio", h.start() ? 1 : 0, 0, 0); check ("   no toca los drivers ASIO", asio->created, 0, 0); check ("   mide con la entrada de Windows", h.working() ? 1 : 0, 1, 0);
+            h.rows()[0].pick (0); check ("ASIO con dos placas: pide elegir", h.working() ? 1 : 0, 0, 0); std::cout << "      " << h.status() << "\n";
+            h.rows()[1].pick (0); wait (1200); check ("MOTU abierta", h.working() ? 1 : 0, 1, 0); check ("   respeta los 96 kHz de la placa", p.getSampleRate() > 0 ? 0 : p.ring.rate.load(), 96000, 0);
+            check ("   entrada 1 en L (dBFS)", p.reading (0), -10, 0.2); check ("   entrada 2 en R (dBFS)", p.reading (1), -20, 0.2);
+            h.rows()[2].pick (3); h.rows()[3].pick (2); wait (4000); check ("   entrada 4 en L", p.reading (0), -40, 0.3); check ("   entrada 3 en R", p.reading (1), -30, 0.3);
+            h.rows()[4].pick (1); h.rows()[5].pick (0); check ("Cambio a 48 kHz", p.ring.rate.load(), 48000, 0); check ("   buffer 64", h.rows()[5].on, 0, 0);
+            asio->change ({ "ASIO4ALL v2" }); wait (100); check ("Placa desenchufada", h.working() ? 1 : 0, 0, 0); std::cout << "      " << h.status() << "\n";
+            asio->change ({ "MOTU Audio ASIO", "ASIO4ALL v2" }); wait (100); check ("   vuelve sola al enchufarla", h.working() ? 1 : 0, 1, 0);
+
+            std::unique_ptr<MeterProEditor> ed (dynamic_cast<MeterProEditor*> (p.createEditor())); ed->setAudio (&h); ed->addToDesktop (0); ed->setVisible (true); ed->openAudio(); wait (600); if (argc > 2) save (snap (*ed), juce::File (argv[2]).getChildFile ("audio.png")); set (p, "view", 4); ed->openMenu (true); wait (600); if (argc > 2) save (snap (*ed), juce::File (argv[2]).getChildFile ("audio_fft.png")); set (p, "view", 1);
+            h.save();
+        }
+        FakeDevice::needsOutputs = true;
+        {
+            AudioHost h (p, cfg, types()); check ("Al volver a abrir recuerda la placa", h.start() ? 1 : 0, 1, 0); wait (300); check ("   y las entradas", h.rows()[2].on * 10 + h.rows()[3].on, 32, 0); check ("Driver que exige salidas: van en silencio", FakeDevice::outputPeak.load(), 0, 0);
+        }
+        file.deleteFile();
     }
 
     std::cout << "--- FFT\n";
