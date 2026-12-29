@@ -10,8 +10,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: r=$(eval "$BUSCAR"); echo "Version $r"; echo "D=${r#* }" >> $GITHUB_ENV
       - run: cmake -S "$D" -B b -A x64
-      - run: cmake --build b --config Release --target NostalgicMeterPro_VST3 --parallel
-      - run: mkdir d && cp -r b/NostalgicMeterPro_artefacts/Release/VST3/*.vst3 "$D/LEEME.txt" d/
+      - run: cmake --build b --config Release --target NostalgicMeterPro_VST3 NostalgicMeterProApp --parallel
+      - run: mkdir d && cp -r b/NostalgicMeterPro_artefacts/Release/VST3/*.vst3 b/NostalgicMeterProApp_artefacts/Release/*.exe "$D/LEEME.txt" d/
       - uses: actions/upload-artifact@v4
         with: {name: MeterPro-suelto, path: d}
   instalador:
