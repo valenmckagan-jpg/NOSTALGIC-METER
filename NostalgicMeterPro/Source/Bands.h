@@ -60,7 +60,7 @@ public:
 
     void process (const float* const* in, int n, double coef) noexcept
     {
-        double p0 = power[0], p1 = power[1], pc = cross;
+        double p0 = power[0], p1 = power[1], pc = cross, t0 = top[0], t1 = top[1];
         for (int i = 0; i < n; ++i)
         {
             double x[2] { in[0][i], in[1][i] };
@@ -75,13 +75,18 @@ public:
             p0 += (x[0] * x[0] - p0) * coef;
             p1 += (x[1] * x[1] - p1) * coef;
             pc += (x[0] * x[1] - pc) * coef;
+            t0 = std::max (t0, std::abs (x[0]));
+            t1 = std::max (t1, std::abs (x[1]));
         }
+        top[0] = t0;
+        top[1] = t1;
         power[0] = p0;
         power[1] = p1;
         cross = pc;
     }
 
     double power[2] {}, cross = 0;   // potencia de L y R, y producto entre ambos
+    double top[2] {};                // pico desde que se puso en cero
 
 private:
     double b0[3] {}, a1[3] {}, a2[3] {}, z1[3][2] {}, z2[3][2] {};

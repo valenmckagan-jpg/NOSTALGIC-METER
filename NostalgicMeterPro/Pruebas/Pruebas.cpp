@@ -96,6 +96,8 @@ struct FakeType final : juce::AudioIODeviceType
     juce::StringArray names; int created = 0;
 };
 
+#include "Nivel.h"
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -120,14 +122,14 @@ int main (int argc, char** argv)
         set (p, "view", 2); set (p, "zh", 480); ed->openMenu (false); shot ("scope_lejos"); set (p, "zh", 3); set (p, "channel", 3); p.tint = 2; shot ("scope_cerca"); set (p, "channel", 2); set (p, "zv", 4); set (p, "zh", 40); ed->openMenu (true, true); shot ("scope_skin");
         set (p, "view", 0); set (p, "vumeters", 0); set (p, "vumode", 1); p.skin = 0; ed->openMenu (false); shot ("vu_uno"); set (p, "vumode", 3); ed->openMenu (true); shot ("vu_spl_menu");
         set (p, "view", 1); set (p, "dots", 1); set (p, "persist", 90); ed->openMenu (false); shot ("gonio_puntos", 1500);
-        return 0;
+        ed.reset(); photosLevel (dir); return 0;
     }
 
     if (what == "placa")     // ventana con la placa simulada, para probar las listas con el mouse
     {
         const auto file = juce::File::createTempFile (".settings"); juce::PropertiesFile::Options o; juce::PropertiesFile cfg (file, o); MeterProProcessor p; AudioHost::Types t; t.emplace_back (new FakeType ("ASIO", { "MOTU Audio ASIO" })); t.emplace_back (new FakeType ("Windows Audio", { "Mic" }));
         AudioHost h (p, cfg, std::move (t)); h.start(); std::unique_ptr<MeterProEditor> ed (dynamic_cast<MeterProEditor*> (p.createEditor())); ed->setAudio (&h); ed->openAudio(); ed->addToDesktop (0); ed->setTopLeftPosition (0, 0); ed->setVisible (true);
-        wait (juce::String (argv[2]).getIntValue()); std::cout << "driver=" << h.rows()[0].on << " L=" << h.rows()[2].on << " R=" << h.rows()[3].on << std::endl; ed.reset(); file.deleteFile(); return 0;
+        wait (juce::String (argv[2]).getIntValue()); std::cout << "driver=" << h.rows()[0].on << " rate=" << h.rows()[2].on << std::endl; ed.reset(); file.deleteFile(); return 0;
     }
 
     if (what == "ventana")   // para probar con mouse y teclado de verdad
@@ -141,6 +143,9 @@ int main (int argc, char** argv)
         return 0;
     }
 
+    if (what == "nivel") { testLevel(); testConsole (argc > 2 ? argv[2] : nullptr); std::cout << (fails == 0 ? "TODO BIEN\n" : "FALLAS: ") << fails << std::endl; return fails; }
+    testLevel(); testConsole (nullptr);
+
     std::cout << "--- Programa independiente\n";
     {
         const auto file = juce::File::createTempFile (".settings"); juce::PropertiesFile::Options o; juce::PropertiesFile cfg (file, o);
@@ -153,8 +158,8 @@ int main (int argc, char** argv)
             h.rows()[0].pick (0); check ("ASIO con dos placas: pide elegir", h.working() ? 1 : 0, 0, 0); std::cout << "      " << h.status() << "\n";
             h.rows()[1].pick (0); wait (1200); check ("MOTU abierta", h.working() ? 1 : 0, 1, 0); check ("   respeta los 96 kHz de la placa", p.getSampleRate() > 0 ? 0 : p.ring.rate.load(), 96000, 0);
             check ("   entrada 1 en L (dBFS)", p.reading (0), -10, 0.2); check ("   entrada 2 en R (dBFS)", p.reading (1), -20, 0.2);
-            h.rows()[2].pick (3); h.rows()[3].pick (2); wait (4000); check ("   entrada 4 en L", p.reading (0), -40, 0.3); check ("   entrada 3 en R", p.reading (1), -30, 0.3);
-            h.rows()[4].pick (1); h.rows()[5].pick (0); check ("Cambio a 48 kHz", p.ring.rate.load(), 48000, 0); check ("   buffer 64", h.rows()[5].on, 0, 0);
+            for (int i = 0; i < 6; ++i) { h.setLinked (i / 2, false); h.strip (i).on = i == 2 || i == 3; } h.strip (3).side = 1; h.strip (2).side = 2; h.stripsChanged(); wait (4000); check ("   entrada 4 en L", p.reading (0), -40, 0.3); check ("   entrada 3 en R", p.reading (1), -30, 0.3);
+            h.rows()[2].pick (1); h.rows()[3].pick (0); check ("Cambio a 48 kHz", p.ring.rate.load(), 48000, 0); check ("   buffer 64", h.rows()[3].on, 0, 0);
             asio->change ({ "ASIO4ALL v2" }); wait (100); check ("Placa desenchufada", h.working() ? 1 : 0, 0, 0); std::cout << "      " << h.status() << "\n";
             asio->change ({ "MOTU Audio ASIO", "ASIO4ALL v2" }); wait (100); check ("   vuelve sola al enchufarla", h.working() ? 1 : 0, 1, 0);
 
@@ -163,7 +168,7 @@ int main (int argc, char** argv)
         }
         FakeDevice::needsOutputs = true;
         {
-            AudioHost h (p, cfg, types()); check ("Al volver a abrir recuerda la placa", h.start() ? 1 : 0, 1, 0); wait (300); check ("   y las entradas", h.rows()[2].on * 10 + h.rows()[3].on, 32, 0); check ("Driver que exige salidas: van en silencio", FakeDevice::outputPeak.load(), 0, 0);
+            AudioHost h (p, cfg, types()); check ("Al volver a abrir recuerda la placa", h.start() ? 1 : 0, 1, 0); wait (300); check ("   y las entradas", (h.strip (3).on.load() ? h.strip (3).side.load() : 0) * 10 + (h.strip (0).on.load() ? 1 : 0), 10, 0); check ("Driver que exige salidas: van en silencio", FakeDevice::outputPeak.load(), 0, 0);
         }
         file.deleteFile();
     }
@@ -225,7 +230,7 @@ int main (int argc, char** argv)
     std::cout << "--- Valores escritos\n";
     {
         MeterProProcessor p; p.prepareToPlay (48000, 512); std::unique_ptr<MeterProEditor> ed (dynamic_cast<MeterProEditor*> (p.createEditor()));
-        struct { const char* id; const char* text; double want; } list[] { { "zh", "25", 25 }, { "zh", "0,5 ms/div", 0.5 }, { "zv", "x3.5", 3.5 }, { "flo", "35 Hz", 35 }, { "fhi", "12,5k", 12500 }, { "fhi", "15 kHz", 15000 }, { "tilt", "4,5", 4.5 }, { "cal", "-14.5", -14.5 }, { "cal", "20", -20 }, { "x1", "150", 150 }, { "x3", "6k", 6000 }, { "resp", "1.2 s", 1200 }, { "persist", "80 %", 80 }, { "trig", "-25", -25 }, { "tilt", "99", 12 }, { "block", "4096", 4 }, { "block", "5000", 4 }, { "block", "16k", 6 }, { "block", "999999", 8 }, { "block", "auto", 0 }, { "splcal", "85.5", 85.5 } };
+        struct { const char* id; const char* text; double want; } list[] { { "zh", "25", 25 }, { "zh", "0,5 ms/div", 0.5 }, { "zv", "x3.5", 3.5 }, { "flo", "35 Hz", 35 }, { "fhi", "12,5k", 12500 }, { "fhi", "15 kHz", 15000 }, { "tilt", "4,5", 4.5 }, { "cal", "-14.5", -14.5 }, { "cal", "20", -20 }, { "x1", "150", 150 }, { "x3", "6k", 6000 }, { "resp", "1.2 s", 1200 }, { "persist", "80 %", 80 }, { "trig", "-25", -25 }, { "tilt", "99", 12 }, { "block", "4096", 4 }, { "block", "5000", 4 }, { "block", "16k", 6 }, { "block", "999999", 8 }, { "block", "auto", 0 }, { "splcal", "85.5", 85.5 }, { "lcal", "+20 dBu", 20 }, { "lohms", "10k", 10000 }, { "lohms", "8 ohm", 8 }, { "lgoal", "16", -16 }, { "lthr", "auto", -111 }, { "lthr", "-75", -75 }, { "lmic", "117,5", 117.5 } };
         for (auto& t : list) { ed->typeValue (t.id, t.text); check (juce::String (t.id) + " <- \"" + t.text + "\"", p.value (t.id), t.want, std::abs (t.want) * 0.0005 + 0.001); }
         check ("Texto sin numero se ignora", ed->typeValue ("tilt", "hola") ? 1 : 0, 0, 0);
         ed->typeValue ("flo", "14000"); check ("Graves empuja a Agudos una octava", p.value ("fhi"), 28000, 30);
@@ -243,16 +248,16 @@ int main (int argc, char** argv)
 
     std::cout << "--- Procesador\n";
     for (double sr : { 48000.0, 192000.0 })
-        for (int v : { 4, 3 })
+        for (int v : { 4, 3, 5 })
         {
-            MeterProProcessor p; p.editorsOpen = 1; p.prepareToPlay (sr, 512); set (p, "view", (float) v); set (p, "bands", 2); Music g; Buffer b (2, 512); g.fill (b);
+            MeterProProcessor p; p.editorsOpen = 1; p.prepareToPlay (sr, 512); set (p, "view", (float) v); set (p, "bands", 2); set (p, "lbands", 2); set (p, "lweight", 1); Music g; Buffer b (2, 512); g.fill (b);
             const double t0 = juce::Time::getMillisecondCounterHiRes(); const int n = (int) (10 * sr / 512); for (int i = 0; i < n; ++i) p.processBlock (b, midi);
-            check (juce::String (v == 3 ? "Correlador 31 bandas" : "FFT") + " a " + juce::String (sr / 1000, 0) + " kHz (% de un nucleo)", (juce::Time::getMillisecondCounterHiRes() - t0) / 100, 0, sr > 100000 ? 16 : 5);
+            check (juce::String (v == 3 ? "Correlador 31 bandas" : (v == 5 ? "Nivel A 31 bandas y LUFS" : "FFT")) + " a " + juce::String (sr / 1000, 0) + " kHz (% de un nucleo)", (juce::Time::getMillisecondCounterHiRes() - t0) / 100, 0, sr > 100000 ? 16 : 5);
         }
     {
         MeterProProcessor p; p.prepareToPlay (48000, 512); std::unique_ptr<MeterProEditor> ed (dynamic_cast<MeterProEditor*> (p.createEditor())); Music g; Buffer b (2, 512); for (int i = 0; i < 500; ++i) { g.fill (b); p.processBlock (b, midi); }
-        const char* names[] { "VU", "Goniometro", "Osciloscopio", "Correlador", "FFT" };
-        for (int v = 0; v < 5; ++v) { set (p, "view", (float) v); set (p, "zh", 480); for (int i = 0; i < 4; ++i) { wait (40); snap (*ed); } const double t0 = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < 20; ++i) snap (*ed); check (juce::String ("Dibujar un cuadro: ") + names[v] + " (ms)", (juce::Time::getMillisecondCounterHiRes() - t0) / 20, 0, 25); }
+        const char* names[] { "VU", "Goniometro", "Osciloscopio", "Correlador", "FFT", "Nivel" };
+        for (int v = 0; v < 6; ++v) { set (p, "view", (float) v); set (p, "zh", 480); for (int i = 0; i < 4; ++i) { wait (40); snap (*ed); } const double t0 = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < 20; ++i) snap (*ed); check (juce::String ("Dibujar un cuadro: ") + names[v] + " (ms)", (juce::Time::getMillisecondCounterHiRes() - t0) / 20, 0, 25); }
     }
 
     std::cout << "--- 3000 cambios rapidos con audio y automatizacion en otros hilos\n";
@@ -260,7 +265,7 @@ int main (int argc, char** argv)
         MeterProProcessor p; p.prepareToPlay (48000, 128); std::unique_ptr<MeterProEditor> ed (dynamic_cast<MeterProEditor*> (p.createEditor())); ed->addToDesktop (0); ed->setVisible (true);
         std::atomic<bool> run { true };
         std::thread audio ([&] { juce::MidiBuffer mm; Music g; Buffer b (2, 128); while (run) { g.fill (b); p.processBlock (b, mm); std::this_thread::sleep_for (std::chrono::microseconds (400)); } });
-        std::thread host ([&] { juce::Random r (5); while (run) { set (p, "bands", (float) r.nextInt (3)); set (p, "x1", 30 + (float) r.nextInt (1900)); set (p, "view", (float) r.nextInt (5)); juce::MemoryBlock mb; p.getStateInformation (mb); std::this_thread::sleep_for (std::chrono::milliseconds (3)); } });
+        std::thread host ([&] { juce::Random r (5); while (run) { set (p, "bands", (float) r.nextInt (3)); set (p, "x1", 30 + (float) r.nextInt (1900)); set (p, "view", (float) r.nextInt (6)); set (p, "lbands", (float) r.nextInt (3)); set (p, "lweight", (float) r.nextInt (3)); set (p, "lunit", (float) r.nextInt (6)); juce::MemoryBlock mb; p.getStateInformation (mb); std::this_thread::sleep_for (std::chrono::milliseconds (3)); } });
         juce::Random r (9);
         for (int k = 0; k < 3000; ++k)
         {
@@ -271,7 +276,7 @@ int main (int argc, char** argv)
                 case 2: ed->openMenu (r.nextBool(), r.nextBool()); break;
                 case 3: ed->capture (r.nextInt (4)); break;
                 case 4: { static const char* ids[] { "zh", "zv", "flo", "fhi", "tilt", "persist", "pos", "trig", "resp", "cal" }; p.state.getParameter (ids[r.nextInt (10)])->setValueNotifyingHost (r.nextFloat()); break; }
-                case 5: { static const char* ids[] { "channel", "fchannel", "bits", "vumode", "vurange", "vumeters", "dots", "peaks", "block" }; p.state.getParameter (ids[r.nextInt (9)])->setValueNotifyingHost (r.nextFloat()); break; }
+                case 5: { static const char* ids[] { "channel", "fchannel", "bits", "vumode", "vurange", "vumeters", "dots", "peaks", "block", "lhist", "lresp", "lrange", "lgoal", "lcal" }; p.state.getParameter (ids[r.nextInt (14)])->setValueNotifyingHost (r.nextFloat()); break; }
                 case 6: ed->setSize (560 + r.nextInt (900), 380 + r.nextInt (600)); break;
                 case 7: { juce::MemoryBlock mb; p.getStateInformation (mb); p.setStateInformation (mb.getData(), (int) mb.getSize()); break; }
                 default: snap (*ed); break;

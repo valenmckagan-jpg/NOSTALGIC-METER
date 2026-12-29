@@ -1,75 +1,8 @@
 #include "PluginEditor.h"
+#include "Style.h"
 #include <BinaryData.h>
 
-using juce::String;
-using juce::Colour;
-
-namespace
-{
-    const Colour red { 0xffff3420 }, redOff { 0xff270c0b }, amber { 0xffffa22c }, amberOff { 0xff1c1005 }, panelInk { 0xffd2dde4 }, panelDark { 0xff14181c }, night { 0xff0b1116 };
-    const Colour ink { 0xff321706 }, dialRed { 0xffb8260a };
-    const Colour captureInk[] { Colour (0xffff5fa8), Colour (0xffffe14d), Colour (0xffb78cff), Colour (0xffffffff) };
-
-    struct Tint { const char* name; Colour lit, dim, text, tag, line, core, dark, second; };
-    const Tint tints[] {
-        { "Celeste", Colour (0xff58c4ff), Colour (0xff0b1a25), Colour (0xffc4e4f8), Colour (0xff142a38), Colour (0xff28546e), Colour (0xffd8f0ff), Colour (0xff1f3440), amber },
-        { "Verde",   Colour (0xff4dff6e), Colour (0xff0a2010), Colour (0xffc6f5cd), Colour (0xff123420), Colour (0xff24633a), Colour (0xffdcffe2), Colour (0xff1c3a24), amber },
-        { "Naranja", Colour (0xffff9a26), Colour (0xff241505), Colour (0xffffdcae), Colour (0xff3a240c), Colour (0xff70481a), Colour (0xfffff0d8), Colour (0xff3a2912), Colour (0xfffff0d8) } };
-    const Tint& tintOf (const MeterProProcessor& p) { return tints[juce::jlimit (0, 2, p.tint.load())]; }
-
-    constexpr float left = 40.0f, top = 40.0f, moduleH = 268.0f, plotX = 38.0f, plotH = 252.0f;
-    constexpr float pivotX = 500.0f, pivotY = 575.0f, radius = 440.0f;
-
-    String utf (const char* s) { return String::fromUTF8 (s); }
-    juce::Point<float> polar (float degrees, float r)
-    {
-        const float a = juce::degreesToRadians (degrees);
-        return { pivotX + r * std::sin (a), pivotY - r * std::cos (a) };
-    }
-
-    // Numero corto, sin ceros de mas
-    String trim (double v, int decimals)
-    {
-        String s = decimals > 0 ? String (v, decimals) : String (juce::roundToInt (v));   // con 0 decimales JUCE los muestra todos
-        if (s.containsChar ('.')) s = s.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
-        return s == "-0" ? "0" : s;
-    }
-    String hertz (double f, bool unit)
-    {
-        if (f < 1000.0) return trim (f, f < 10 ? 2 : (f < 100 ? 1 : 0)) + (unit ? " Hz" : "");
-        return trim (f / 1000.0, f < 10000 ? 2 : 1) + (unit ? " kHz" : "k");
-    }
-    String signedNumber (float v, int decimals)
-    {
-        const String s (std::abs (v) < 0.5f * std::pow (10.0f, (float) -decimals) ? 0.0f : v, decimals);
-        return (v > 0 && ! s.startsWithChar ('-') ? "+" : "") + s;
-    }
-    const char* viewName (int v)
-    {
-        static const char* n[] { "VU METER", "GONIOMETER", "OSCILLOSCOPE", "CORRELATOR", "FFT ANALYZER" };
-        return n[v];
-    }
-    const char* channelName (int c)
-    {
-        static const char* n[] { "L", "R", "L+R", "MID", "SIDE" };
-        return n[juce::jlimit (0, 4, c)];
-    }
-    const char* modeName (int m)
-    {
-        static const char* n[] { "VU", "PPM", "dBFS", "SPL" };
-        return n[juce::jlimit (0, 3, m)];
-    }
-    const char* controlName (const String& id)
-    {
-        static const std::pair<const char*, const char*> names[] {
-            { "cal", "Calibración 0 VU" }, { "splcal", "Calibración SPL" }, { "persist", "Persistencia" },
-            { "zh", "Zoom horizontal" }, { "zv", "Zoom vertical" }, { "pos", "Posición" }, { "trig", "Trigger" },
-            { "resp", "Respuesta" }, { "x1", "Corte LOW / LO MID" }, { "x2", "Corte LO MID / HI MID" }, { "x3", "Corte HI MID / HIGH" },
-            { "tilt", "Curva" }, { "flo", "Graves: desde" }, { "fhi", "Agudos: hasta" }, { "block", "Block size" } };
-        for (auto& n : names) if (id == n.first) return n.second;
-        return "";
-    }
-}
+using namespace style;
 
 MeterProEditor::MeterProEditor (MeterProProcessor& p)
     : AudioProcessorEditor (p), proc (p),
@@ -80,6 +13,8 @@ MeterProEditor::MeterProEditor (MeterProProcessor& p)
     skins[1] = load (BinaryData::aluminio_jpg, BinaryData::aluminio_jpgSize);
     dialsImage[0] = load (BinaryData::vuL_jpg, BinaryData::vuL_jpgSize);
     dialsImage[1] = load (BinaryData::vuR_jpg, BinaryData::vuR_jpgSize);
+    capImage = load (BinaryData::perilla_png, BinaryData::perilla_pngSize);
+    barValue.fill (silence); barPeak.fill (silence);
     bandValue.fill (noSignal);
     vuScale = makeScale (proc.choice ("vumode"), proc.choice ("vurange"));
 
@@ -116,12 +51,32 @@ MeterProEditor::~MeterProEditor()
     if (audio != nullptr) juce::PopupMenu::dismissAllActiveMenus();
     field.onFocusLost = nullptr;
     proc.editorsOpen.fetch_sub (1);
-    if (dragging.isNotEmpty()) proc.state.getParameter (dragging)->endChangeGesture();
+    if (dragging.isNotEmpty() && ! dragging.startsWith ("fader")) proc.state.getParameter (dragging)->endChangeGesture();
     setLookAndFeel (nullptr);
+}
+
+void MeterProEditor::setFull (bool on)
+{
+    full = on;
+    if (on)
+    {
+        getConstrainer()->setFixedAspectRatio (0.0);
+        setResizeLimits (100, 100, 16384, 16384);
+    }
+    else applySize();
+    if (resizableCorner != nullptr) resizableCorner->setVisible (! on);
+    resized();
+}
+
+float MeterProEditor::scale() const
+{
+    const float w = (float) getWidth() / designW;
+    return full ? juce::jmin (w, (float) getHeight() / designH) : w;
 }
 
 void MeterProEditor::applySize()
 {
+    if (full) return;
     const float w = designW * baseScale, h = designH * baseScale, z = proc.zoom.load();
     auto* c = getConstrainer();
     c->setFixedAspectRatio (0.0);
@@ -132,10 +87,11 @@ void MeterProEditor::applySize()
 
 void MeterProEditor::resized()
 {
-    if (std::abs ((float) getWidth() / (float) juce::jmax (1, getHeight()) - designW / designH) < 0.05f)
+    if (! full && std::abs ((float) getWidth() / (float) juce::jmax (1, getHeight()) - designW / designH) < 0.05f)
         proc.zoom.store (juce::jlimit (0.5f, 2.0f, scale() / baseScale));
     cacheKey = {};
     phosphor = {};
+    capScaled = {};
     resizedAt = juce::Time::getMillisecondCounter();
     if (field.isVisible()) endEdit (false);
 }
@@ -144,7 +100,17 @@ void MeterProEditor::resized()
 // Valores: como se muestran y como se leen cuando el usuario los escribe
 String MeterProEditor::format (const String& id) const
 {
+    if (id.startsWith ("gain"))
+    {
+        const float g = audio != nullptr ? audio->strip (id.substring (4).getIntValue()).gain.load() : 0.0f;
+        return g <= AudioControl::minGain + 0.01f ? String ("OFF") : (g > 0.04f ? "+" : "") + String (g, 1);
+    }
     const float v = proc.value (id.toRawUTF8());
+    if (id == "lcal")    return "+" + trim (v, 2) + " dBu";
+    if (id == "lohms")   return trim (v, v < 100 ? 1 : 0) + " ohm";
+    if (id == "lmic")    return trim (v, 1) + " dB SPL";
+    if (id == "lgoal")   return trim (v, 1) + " LUFS";
+    if (id == "lthr")    return v <= Loudness::automatic ? "AUTO " + String (juce::roundToInt (proc.loudness.usedThreshold.load())) + " dBFS" : trim (v, 1) + " dBFS";
     if (id == "zh")      return trim (v, v < 10 ? 2 : 1) + " ms/div";
     if (id == "zv")      return "x" + trim (v, 2);
     if (id == "resp")    return trim (v, 0) + " ms";
@@ -164,13 +130,16 @@ bool MeterProEditor::parse (const String& id, String text, float& out) const
     text = text.trim().toLowerCase().replaceCharacter (',', '.').removeCharacters (" ");
     if (text.startsWithChar ('x')) text = text.substring (1);
     if (id == "block" && text.startsWithChar ('a')) { out = 0; return true; }
+    if (id == "lthr" && text.startsWithChar ('a')) { out = -111.0f; return true; }
+    if (id.startsWith ("gain") && (text.startsWithChar ('o') || text.contains ("inf"))) { out = AudioControl::minGain; return true; }
     const auto number = text.initialSectionContainingOnly ("+-.0123456789");
     if (! number.containsAnyOf ("0123456789")) return false;
     double v = number.getDoubleValue();
     const auto unit = text.substring (number.length());
     if (id == "flo" || id == "fhi" || id == "x1" || id == "x2" || id == "x3") { if (unit.startsWithChar ('k')) v *= 1000.0; }
     else if (id == "zh" || id == "resp") { if (unit.startsWithChar ('s')) v *= 1000.0; }
-    else if (id == "cal" && v > 0) v = -v;           // "18" y "-18" valen lo mismo
+    else if (id == "lohms") { if (unit.startsWithChar ('k')) v *= 1000.0; }
+    else if ((id == "cal" || id == "lthr" || id == "lgoal") && v > 0) v = -v;           // "18" y "-18" valen lo mismo
     if (! std::isfinite (v)) return false;
     if (id == "block")                               // se elige la potencia de dos mas cercana; "16k" = 16384
     {
@@ -178,6 +147,7 @@ bool MeterProEditor::parse (const String& id, String text, float& out) const
         out = v <= 0 ? 0.0f : (float) juce::jlimit (1, 8, juce::roundToInt (std::log2 (v / 256.0)));
         return true;
     }
+    if (id.startsWith ("gain")) { out = juce::jlimit (AudioControl::minGain, AudioControl::maxGain, (float) v); return true; }
     const auto r = proc.state.getParameterRange (id);
     out = juce::jlimit (r.start, r.end, (float) v);
     return true;
@@ -195,6 +165,7 @@ bool MeterProEditor::typeValue (const String& id, const String& text)
 {
     float v = 0;
     if (! parse (id, text, v)) return false;
+    if (id.startsWith ("gain")) { setGain (id.substring (4).getIntValue(), v); if (audio != nullptr) audio->stripsChanged(); return true; }
     // El limite de abajo y el de arriba siempre dejan al menos una octava entre medio
     if (id == "fhi" && v < proc.value ("flo") * 2.0f) setParam ("flo", v * 0.5f);
     if (id == "flo" && proc.value ("fhi") < v * 2.0f) setParam ("fhi", juce::jmin (96000.0f, v * 2.0f));
@@ -208,8 +179,8 @@ void MeterProEditor::beginEdit (const Hit& h)
     editing = h.id;
     const auto r = (h.area.getWidth() < 74 ? h.area.withSizeKeepingCentre (74, h.area.getHeight()) : h.area).withSizeKeepingCentre (juce::jmax (74.0f, h.area.getWidth()), 19);
     field.setFont (juce::Font (juce::FontOptions (face).withPointHeight (10.0f * scale())));
-    field.setBounds ((r * scale()).toNearestInt());
-    field.setText (format (editing).upToFirstOccurrenceOf (" ", false, false).trimCharactersAtStart ("x")
+    field.setBounds (toScreen (r));
+    field.setText (format (editing).upToFirstOccurrenceOf (" ", false, false).trimCharactersAtStart ("x").replace ("OFF", "0")
                        + (format (editing).endsWith ("kHz") ? "k" : ""), false);
     field.setVisible (true);
     field.toFront (true);
@@ -250,14 +221,18 @@ void MeterProEditor::drawText (juce::Graphics& g, const String& t, float x, floa
     if (weight > 0) { p.applyTransform (move); g.strokePath (p, juce::PathStrokeType (weight, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
 
-void MeterProEditor::drawDigits (juce::Graphics& g, float x, float y, float h, const String& text, bool lit) const
+void MeterProEditor::drawDigits (juce::Graphics& g, float x, float y, float h, const String& text, bool lit, Colour on, Colour off) const
 {
     static const char* shapes[] { "abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg" };
     const float w = h * 0.52f, t = h * 0.115f, gap = t * 0.18f, m = h * 0.5f;
     juce::Path out;
-    for (auto s = text.getCharPointer(); ! s.isEmpty(); ++s, x += h * 0.77f)
+    for (auto s = text.getCharPointer(); ! s.isEmpty(); ++s)
     {
-        if (*s < '0' || *s > '9') continue;
+        const auto letter = *s;
+        if (letter == '.') { const float r = t * 1.1f; out.addRectangle (x - t * 1.6f, y + h - r, r, r); x += h * 0.06f; continue; }
+        if (letter == ':') { for (float q : { 0.30f, 0.64f }) out.addRectangle (x + t * 0.6f, y + h * q, t * 1.2f, t * 1.2f); x += h * 0.33f; continue; }
+        const float next = x + h * 0.77f;
+        if (letter != '-' && (letter < '0' || letter > '9')) { x = next; continue; }
         auto add = [&] (std::initializer_list<juce::Point<float>> pts)
         {
             bool first = true;
@@ -271,7 +246,7 @@ void MeterProEditor::drawDigits (juce::Graphics& g, float x, float y, float h, c
         };
         auto bar = [&] (float v) { add ({ { t * 0.6f + gap, v }, { t + gap, v - t / 2 }, { w - t - gap, v - t / 2 }, { w - t * 0.6f - gap, v }, { w - t - gap, v + t / 2 }, { t + gap, v + t / 2 } }); };
         auto post = [&] (float v, float a, float b) { add ({ { v, a + gap }, { v + t / 2, a + t / 2 + gap }, { v + t / 2, b - t / 2 - gap }, { v, b - gap }, { v - t / 2, b - t / 2 - gap }, { v - t / 2, a + t / 2 + gap } }); };
-        for (const char* k = shapes[*s - '0']; *k != 0; ++k)
+        for (const char* k = letter == '-' ? "g" : shapes[letter - '0']; *k != 0; ++k)
             switch (*k)
             {
                 case 'a': bar (t / 2); break;
@@ -282,9 +257,10 @@ void MeterProEditor::drawDigits (juce::Graphics& g, float x, float y, float h, c
                 case 'e': post (t / 2, m, h - t / 2); break;
                 default:  post (w - t / 2, m, h - t / 2); break;
             }
+        x = next;
     }
-    if (lit) { g.setColour (amber.withAlpha (0.14f)); g.strokePath (out, juce::PathStrokeType (4.0f)); }
-    g.setColour (lit ? amber : amberOff);
+    if (lit) { g.setColour (on.withAlpha (0.14f)); g.strokePath (out, juce::PathStrokeType (4.0f)); }
+    g.setColour (lit ? on : off);
     g.fillPath (out);
 }
 
@@ -319,7 +295,7 @@ String MeterProEditor::layoutKey() const
     String k;
     for (auto* p : proc.getParameters())
         if (auto* q = dynamic_cast<juce::AudioProcessorParameterWithID*> (p)) k << q->getValue() << ',';
-    k << (int) menuOpen << (int) skinTab << (int) audioTab << (audio != nullptr ? audio->revision() : 0) << 'a' << proc.skin.load() << proc.tint.load() << 'z' << juce::roundToInt (proc.zoom.load() * 100.0f) << 'r' << proc.ring.rate.load();
+    k << (int) menuOpen << (int) skinTab << (int) audioTab << (int) calTab << (int) consoleOpen << consolePage << (int) full << (int) proc.paused.load() << (proc.loudness.usedThreshold.load()) << 'b' << (audio != nullptr ? audio->bits() * 100000 + audio->bufferSize() : proc.getBlockSize()) << (audio != nullptr ? audio->revision() : 0) << 'a' << proc.skin.load() << proc.tint.load() << 'z' << juce::roundToInt (proc.zoom.load() * 100.0f) << 'r' << proc.ring.rate.load();
     for (auto& c : proc.captures) k << (c.used() ? (c.visible ? 'v' : 'h') : '-');
     return k;
 }
@@ -355,6 +331,22 @@ void MeterProEditor::layout()
             addTag (x, String (proc.bandCount()) + " BANDS", nullptr);
             addTag (x, format ("resp"), "resp");
             break;
+        case viewLevel:
+        {
+            if (proc.choice ("lunit") == unitLUFS) { addTag (x, "LUFS", nullptr); addTag (x, format ("lgoal"), "lgoal"); }
+            else
+            {
+                addTag (x, unitName (proc.choice ("lunit")), nullptr);
+                addTag (x, String (proc.levelBands()) + " BANDS", nullptr);
+                static const char* weights[] { "Z", "A", "C" };
+                static const char* speeds[] { "FAST", "SLOW", "PEAK" };
+                addTag (x, weights[proc.choice ("lweight")], nullptr);
+                addTag (x, speeds[proc.choice ("lresp")], nullptr);
+            }
+            if (audio != nullptr) addTag (x, inputTag(), nullptr);
+            break;
+        }
+        case viewConsole: consoleTags (x); break;
         default:
             addTag (x, channelName (proc.choice ("fchannel")), nullptr);
             addTag (x, format ("tilt"), "tilt");
@@ -365,62 +357,81 @@ void MeterProEditor::layout()
     if (proc.choice ("freeze") == 1 && v != viewFFT) addTag (x, "FREEZE", nullptr);
     tagsEnd = x;
 
-    button ({ 644, 14, 72, 20 }, "MENU", "menu", menuOpen, [this] { menuOpen = ! menuOpen; skinTab = audioTab = false; });
+    const float dx = extra();
+    const bool canGrow = onFullScreen != nullptr;
+    button ({ 644.0f + dx, 14, canGrow ? 47.0f : 72.0f, 20 }, "MENU", "menu", menuOpen, [this] { menuOpen = ! menuOpen; skinTab = audioTab = calTab = false; });
+    if (canGrow) button ({ 694.0f + dx, 14, 22, 20 }, {}, "full", full, [this] { onFullScreen (! full); }, full ? "Salir de pantalla completa (Esc)" : "Pantalla completa (F11)");
 
     if (v == viewFFT)
     {
         static const char* ids[] { "capA", "capB", "capC", "capD" };
         for (int i = 0; i < 4; ++i)
-            button ({ 468.0f + 31.0f * (float) i, 14, 26, 20 }, String::charToString ((juce::juce_wchar) ('A' + i)), ids[i], proc.captures[i].used() && proc.captures[i].visible,
+            button ({ 468.0f + dx + 31.0f * (float) i, 14, 26, 20 }, String::charToString ((juce::juce_wchar) ('A' + i)), ids[i], proc.captures[i].used() && proc.captures[i].visible,
                     [this, i]
                     {
                         if (! proc.captures[i].used()) capture (i);
                         else { const juce::ScopedLock sl (proc.captureLock); proc.captures[i].visible = ! proc.captures[i].visible; }
                     },
                     proc.captures[i].used() ? utf ("Clic: mostrar u ocultar. Clic derecho: borrar") : utf ("Capturar el promedio de los últimos 3 segundos"));
-        button ({ 592, 14, 40, 20 }, "CLR", "clear", false, [this] { const juce::ScopedLock sl (proc.captureLock); for (auto& c : proc.captures) c = {}; }, "Borrar todas las capturas");
+        button ({ 592.0f + dx, 14, 40, 20 }, "CLR", "clear", false, [this] { const juce::ScopedLock sl (proc.captureLock); for (auto& c : proc.captures) c = {}; }, "Borrar todas las capturas");
     }
     if (v == viewVU)
         for (int m = 0; m < dials(); ++m)
             button (dialImage (m), {}, "dial", false, [this] { for (auto& c : proc.meters) c.maxPeak.store (0.0f); for (auto& l : ledTicks) l = 0; }, "Clic: borrar el pico");
 
+    if (v == viewLevel || v == viewConsole) layoutTransport();
+    if (v == viewConsole) layoutConsole();
+
     if (! menuOpen) return;
 
     // Panel lateral: arriba la pantalla, abajo solo las opciones de esa pantalla
+    struct Entry { String name; bool on; std::function<void()> go; };
+    std::vector<Entry> entries;
     const bool other = skinTab || audioTab;
-    for (int i = 0; i < numViews; ++i)
-        button ({ 487, 46.0f + 22.0f * (float) i, 228, 22 }, viewName (i), "view", ! other && v == i,
-                [this, i] { skinTab = audioTab = false; setParam ("view", (float) i); });
-    const float lastY = 46.0f + 22.0f * (float) numViews;
-    if (audio == nullptr) button ({ 487, lastY, 228, 22 }, "ASPECTO Y COLOR", "view", skinTab, [this] { skinTab = true; });
-    else
+    auto leave = [this] { skinTab = audioTab = calTab = consoleOpen = false; };
+    for (int i = 0; i < numViews; ++i) entries.push_back ({ viewName (i), ! other && v == i, [this, i, leave] { leave(); setParam ("view", (float) i); } });
+    if (audio != nullptr)
     {
-        button ({ 487, lastY, 114, 22 }, "AUDIO", "view", audioTab, [this] { audioTab = true; skinTab = false; });
-        button ({ 601, lastY, 114, 22 }, "ASPECTO", "view", skinTab, [this] { skinTab = true; audioTab = false; });
+        entries.push_back ({ "CONSOLA", ! other && v == viewConsole, [this] { openConsole (true); } });
+        entries.push_back ({ "AUDIO", audioTab, [this] { audioTab = true; skinTab = calTab = false; } });
     }
+    entries.push_back ({ "ASPECTO", skinTab, [this] { skinTab = true; audioTab = calTab = false; } });
+    const float px = 486.0f + dx;
+    for (size_t i = 0; i < entries.size(); ++i)
+    {
+        const bool wide = i + 1 == entries.size() && i % 2 == 0;
+        button ({ px + 7.0f + 110.0f * (float) (i % 2), 46.0f + 24.0f * (float) (i / 2), wide ? 216.0f : 106.0f, 21 }, entries[i].name, "view", entries[i].on, entries[i].go);
+    }
+    const float optionsY = panelSplit() + 5.0f, room = 408.0f - optionsY;
 
     if (audioTab)
     {
-        float y = 189;
+        float y = optionsY + 6.0f;
         for (auto& r : audio->rows())
         {
-            Hit t; t.area = { 498, y, 70, 20 }; t.id = "label"; t.text = r.title;
+            Hit t; t.area = { px + 12.0f, y, 70, 20 }; t.id = "label"; t.text = r.title;
             hits.push_back (t);
-            const Rect area (572, y, 132, 20);
+            const Rect area (px + 86.0f, y, 132, 20);
             const bool any = ! r.names.isEmpty();
             button (area, r.on >= 0 && r.on < r.names.size() ? r.names[r.on] : (any ? "Elegir..." : "-"), "box", any,
                     any ? std::function<void()> ([this, area, r] { showChoices (area, r.names, r.on, r.pick); }) : nullptr,
                     r.on >= 0 && r.on < r.names.size() ? r.names[r.on] : String());
-            y += 26;
+            y += 25;
         }
-        Hit s; s.area = { 498, 347, 206, 18 }; s.id = "status"; s.text = audio->status(); s.on = audio->working() && s.text == "Midiendo";
+        if (audio->inputs() > 0)
+        {
+            Hit t; t.area = { px + 12.0f, y + 2, 206, 15 }; t.id = "title"; t.text = "Entradas detectadas: " + String (audio->inputs());
+            hits.push_back (t);
+            button ({ px + 12.0f, y + 21, 206, 22 }, "ELEGIR EN LA CONSOLA", "option", false, [this] { openConsole (true); });
+            y += 49;
+        }
+        Hit s; s.area = { px + 12.0f, y, 206, 18 }; s.id = "status"; s.text = audio->status(); s.on = audio->working() && s.text == "Midiendo";
         s.tip = s.text;
         hits.push_back (s);
-        if (audio->hasPanel()) button ({ 498, 375, 206, 24 }, "PANEL DEL DRIVER", "option", false, [this] { audio->showPanel(); });
+        if (audio->hasPanel()) button ({ px + 12.0f, 383, 206, 22 }, "PANEL DEL DRIVER", "option", false, [this] { audio->showPanel(); });
         return;
     }
 
-    struct Row { String title; juce::StringArray names; int on = -1; std::function<void (int)> pick; const char* sliderId = nullptr; };
     std::vector<Row> rows;
     auto slide = [&rows] (const char* id) { Row r; r.sliderId = id; rows.push_back (r); };
     auto options = [&rows, this] (const String& title, juce::StringArray names, const char* id)
@@ -451,6 +462,8 @@ void MeterProEditor::layout()
     }
     else switch (v)
     {
+        case viewConsole:
+        case viewLevel: levelRows (rows); break;
         case viewVU:
         {
             options (utf ("Medición"), { "VU", "PPM", "dBFS", "SPL" }, "vumode");
@@ -488,8 +501,8 @@ void MeterProEditor::layout()
     auto heightOf = [] (const Row& r) { return r.sliderId != nullptr ? 31.0f : (r.title.isNotEmpty() ? 44.0f : 24.0f); };
     float used = 0;
     for (auto& r : rows) used += heightOf (r);
-    const float gap = juce::jmin (28.0f, (218.0f - used) / (float) (rows.size() + 1)), x0 = 498, w0 = 206;
-    float y = 187.0f + (218.0f - used - gap * (float) (rows.size() - 1)) * 0.5f;
+    const float gap = juce::jmin (28.0f, (room - used) / (float) (rows.size() + 1)), x0 = px + 12.0f, w0 = 206;
+    float y = optionsY + (room - used - gap * (float) (rows.size() - 1)) * 0.5f;
     for (auto& r : rows)
     {
         if (r.sliderId != nullptr)
@@ -513,12 +526,12 @@ void MeterProEditor::layout()
             float total = 0;
             std::vector<float> widths;
             for (auto& n : r.names) { widths.push_back (textWidth (n, 9)); total += widths.back(); }
-            const float extra = (w0 - total - 4.0f * (float) (r.names.size() - 1)) / (float) r.names.size();
+            const float spare = (w0 - total - 4.0f * (float) (r.names.size() - 1)) / (float) r.names.size();
             float bx = x0;
             for (int i = 0; i < r.names.size(); ++i)
             {
                 const bool on = r.on >= 100 ? ((r.on - 100) >> i & 1) != 0 : r.on == i;
-                const float bw = widths[(size_t) i] + extra;
+                const float bw = widths[(size_t) i] + spare;
                 button ({ bx, by, bw, 24 }, r.names[i], "option", on, [pick = r.pick, i] { pick (i); });
                 bx += bw + 4;
             }
@@ -541,7 +554,7 @@ void MeterProEditor::showChoices (Rect area, const juce::StringArray& names, int
     for (int i = 0; i < names.size(); ++i) m.addItem (i + 1, names[i], true, i == on);
     look.menuFont = juce::Font (juce::FontOptions (face).withPointHeight (juce::jlimit (8.0f, 15.0f, 9.0f * scale())));
     m.setLookAndFeel (&look);
-    const auto r = (area * scale()).toNearestInt();
+    const auto r = toScreen (area);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (r)).withMinimumWidth (r.getWidth()).withMaximumNumColumns (1),
                      [pick, safe = juce::Component::SafePointer<MeterProEditor> (this)] (int k) { if (k > 0 && safe != nullptr) pick (k - 1); });
 }
@@ -551,14 +564,14 @@ const MeterProEditor::Hit* MeterProEditor::hitAt (juce::Point<float> p) const
     for (auto& h : hits)
         if (h.type == Hit::number && h.area.contains (p)) return &h;
     for (auto& h : hits)
-        if ((h.type == Hit::slider ? h.area.expanded (5, 2) : h.area).contains (p) && (h.type == Hit::slider || h.action != nullptr)) return &h;
+        if ((h.type == Hit::slider ? h.area.expanded (5, 2) : h.area).contains (p) && (h.type != Hit::button || h.action != nullptr)) return &h;
     return nullptr;
 }
 
-juce::Point<int> MeterProEditor::centreOf (const String& what)
+juce::Point<int> MeterProEditor::centreOf (const String& what, int index)
 {
     layout();
-    for (auto& h : hits) if (h.id == what || (h.text == what && what.isNotEmpty())) return (h.area.getCentre() * scale()).toInt();
+    for (auto& h : hits) if ((index < 0 || h.index == index) && (h.id == what || (h.text == what && what.isNotEmpty()))) return toScreen (h.area).getCentre();
     return { -1, -1 };
 }
 
@@ -647,24 +660,20 @@ float MeterProEditor::xFor (double f) const   { return left + plotX + (moduleW()
 void MeterProEditor::drawPanel (juce::Graphics& g) const
 {
     const auto& c = tintOf (proc);
-    const Rect panel (486, 40, 230, 370);
+    const Rect panel (486.0f + extra(), 40, 230, 370);
     g.setColour (panelDark); g.fillRoundedRectangle (panel, 4);
     g.setColour (c.line);    g.drawRoundedRectangle (panel.reduced (0.5f), 4, 1);
-    g.fillRect (487.0f, 46.0f + 22.0f * (numViews + 1) + 4.0f, 228.0f, 1.0f);
+    g.fillRect (panel.getX() + 1, panelSplit(), 228.0f, 1.0f);
 
     for (auto& h : hits)
     {
+        if (h.area.getX() < panel.getX() || h.area.getY() < panel.getY()) continue;
         const auto mid = h.area.getCentre();
-        if (h.id == "view")
-        {
-            if (h.on) { g.setColour (c.lit); g.fillRect (h.area); }
-            drawText (g, h.text, h.area.getX() + 11, mid.y, 10, h.on ? night : panelInk, -1);
-        }
+        if (h.id == "view") drawKey (g, h.area, h.text, h.on, 8.5f, ledTop);
         else if (h.id == "label") drawText (g, h.text, h.area.getX(), mid.y, 9, panelInk, -1);
         else if (h.id == "box")
         {
-            g.setColour (Colour (0xff05080a)); g.fillRoundedRectangle (h.area, 3);
-            g.setColour (Colour (0xff33506a)); g.drawRoundedRectangle (h.area.reduced (0.6f), 3, 1.2f);
+            drawWell (g, h.area);
             drawText (g, fitted (h.text, 9, h.area.getWidth() - 28), h.area.getX() + 7, mid.y, 9, h.on ? amber : panelInk.withAlpha (0.4f), -1);
             juce::Path p;
             const float ax = h.area.getRight() - 11;
@@ -679,9 +688,7 @@ void MeterProEditor::drawPanel (juce::Graphics& g) const
         else if (h.id == "title") drawText (g, h.text, h.area.getX(), mid.y, 9.5f, c.lit, -1);
         else if (h.id == "option")
         {
-            if (h.on) { g.setColour (c.lit); g.fillRoundedRectangle (h.area, 3); }
-            else { g.setColour (Colour (0xff33506a)); g.drawRoundedRectangle (h.area.reduced (0.7f), 3, 1.3f); }
-            drawText (g, h.text, mid.x, mid.y, 9, h.on ? night : panelInk, 0);
+            drawKey (g, h.area, h.text, h.on, 9, ledTop);
         }
         else if (h.type == Hit::slider)
         {
@@ -694,10 +701,9 @@ void MeterProEditor::drawPanel (juce::Graphics& g) const
                 g.reduceClipRegion (track.withWidth (track.getWidth() * v).getSmallestIntegerContainer());
                 cells (g, track, false, c.lit);
             }
-            g.setColour (c.core);
-            g.fillRoundedRectangle (x - 2.5f, h.area.getY() + 1, 5, 15, 1);
+            drawKnob (g, { x - 6.0f, h.area.getY() - 0.5f, 12, 18 });
         }
-        else if (h.type == Hit::number && h.area.getX() > 486)
+        else if (h.type == Hit::number)
         {
             drawText (g, h.text, h.area.getRight(), mid.y - 0.5f, 9.5f, amber, 1);
             const float w = textWidth (h.text, 9.5f);
@@ -714,35 +720,29 @@ void MeterProEditor::drawStatic (juce::Graphics& g)
     const int v = view();
     const float w = moduleW(), right = left + w;
 
-    drawText (g, "METER PRO", 722, 470, 12, proc.skin.load() == 0 ? Colour (0xffa9a8a4) : Colour (0xff1c1b19), 1);
+    drawText (g, "METER PRO V2", 722.0f + extra(), 470, 12, proc.skin.load() == 0 ? Colour (0xffa9a8a4) : Colour (0xff1c1b19), 1);
     drawText (g, viewName (v), left, 24, 11, c.text, -1);
 
     for (auto& h : hits)
     {
         const auto mid = h.area.getCentre();
         if (h.area.getY() > 35) continue;
-        if (h.id == "menu")
+        if (h.id == "menu") drawKey (g, h.area, h.text, h.on, onFullScreen != nullptr ? 9.0f : 10.0f, ledNone);
+        else if (h.id == "full")
         {
-            g.setColour (c.dark); g.fillRoundedRectangle (h.area, 3);
-            drawText (g, h.text, h.area.getX() + 7, mid.y, 10, c.text, -1);
+            drawKey (g, h.area, {}, h.on, 9, ledNone);
             juce::Path p;
-            const float ax = h.area.getRight() - 12, ay = mid.y;
-            if (menuOpen) p.addTriangle (ax - 5, ay + 3.5f, ax + 5, ay + 3.5f, ax, ay - 3.5f); else p.addTriangle (ax - 5, ay - 3.5f, ax + 5, ay - 3.5f, ax, ay + 3.5f);
-            g.setColour (c.text); g.fillPath (p);
+            const float a = full ? 1.5f : 5.0f, b = full ? 5.0f : 1.5f;      // esquinas hacia afuera o hacia adentro
+            for (float sx : { -1.0f, 1.0f }) for (float sy : { -1.0f, 1.0f }) { p.startNewSubPath (mid.x + sx * a, mid.y + sy * b); if (full) p.lineTo (mid.x + sx * a, mid.y + sy * a); else p.lineTo (mid.x + sx * a, mid.y + sy * a); p.lineTo (mid.x + sx * b, mid.y + sy * a); }
+            g.setColour (keyInk (h.on)); g.strokePath (p, juce::PathStrokeType (1.5f));
         }
         else if (h.id.startsWith ("cap"))
         {
             const int i = h.id[3] - 'A';
-            const bool used = proc.captures[i].used();
-            if (h.on) { g.setColour (captureInk[i]); g.fillRoundedRectangle (h.area, 3); }
-            else { g.setColour (used ? captureInk[i] : c.line); g.drawRoundedRectangle (h.area.reduced (0.7f), 3, 1.4f); }
-            drawText (g, h.text, mid.x, mid.y, 10, h.on ? night : (used ? captureInk[i] : c.text), 0);
+            const auto k = captureInk[i];
+            drawKey (g, h.area, h.text, h.on, 9.5f, ledTop, h.on ? &k : nullptr, proc.captures[i].used() ? k : Colour());
         }
-        else if (h.id == "clear")
-        {
-            g.setColour (c.line); g.drawRoundedRectangle (h.area.reduced (0.7f), 3, 1.4f);
-            drawText (g, h.text, mid.x, mid.y, 9, c.text, 0);
-        }
+        else if (h.id == "clear" || h.id == "key") drawKey (g, h.area, h.text, h.on, 9, h.id == "key" ? ledSide : ledNone);
         else
         {
             const auto k = h.text == "FREEZE" ? amber : c.lit;
@@ -750,7 +750,8 @@ void MeterProEditor::drawStatic (juce::Graphics& g)
             drawText (g, h.text, mid.x, mid.y, 9, k, 0);
         }
     }
-    if (v == viewFFT) if (tagsEnd < 386.0f) drawText (g, "CAPTURE", 461, 24, 10, c.text, 1);
+    if (v == viewFFT && tagsEnd < 386.0f + extra()) drawText (g, "CAPTURE", 461.0f + extra(), 24, 10, c.text, 1);
+    drawInfo (g);
 
     switch (v)
     {
@@ -809,6 +810,9 @@ void MeterProEditor::drawStatic (juce::Graphics& g)
             break;
         }
 
+        case viewLevel:   drawLevelStatic (g); break;
+        case viewConsole: drawConsoleStatic (g); break;
+
         default:
         {
             const double range = topDb() - bottomDb();
@@ -852,9 +856,16 @@ void MeterProEditor::drawStatic (juce::Graphics& g)
         }
     }
 
+    if (v == viewLevel || v == viewConsole)
+    {
+        drawTransportStatic (g);
+        if (menuOpen) drawPanel (g);
+        return;
+    }
+
     // Fase total y balance
-    const float cx = menuOpen ? 256.0f : 378.0f, half = menuOpen ? 115.0f : 240.0f, end = menuOpen ? 472.0f : 716.0f;
-    g.setColour (c.line.withAlpha (0.6f)); g.fillRect (34.0f, 320.0f, (menuOpen ? 474.0f : 722.0f) - 34.0f, 1.0f);
+    const float end = left + moduleW(), half = menuOpen ? 115.0f + extra() * 0.5f : 240.0f + extra() * 0.5f, cx = (menuOpen ? 256.0f : 378.0f) + extra() * 0.5f;
+    g.setColour (c.line.withAlpha (0.6f)); g.fillRect (34.0f, 320.0f, end - 32.0f, 1.0f);
     drawText (g, "PHASE", left, 338, 11, c.text, -1);
     drawText (g, "-1", cx - half - 6, 338, 9, red, 1); drawText (g, "+1", cx + half + 5, 338, 9, c.text, -1);
     cells (g, { cx - half, 330, half, 16 }, false, redOff); cells (g, { cx, 330, half, 16 }, false, c.dim);
@@ -862,8 +873,8 @@ void MeterProEditor::drawStatic (juce::Graphics& g)
     for (int i = -4; i <= 4; ++i) if (! menuOpen || i % 2 == 0) drawText (g, String (std::abs (i) * 25), cx + half * (float) i / 4.0f, 362, 9, c.text, 0);
     drawText (g, "L", left, 391, 12, c.text, -1); drawText (g, "R", end, 391, 12, c.text, 1);
     cells (g, { cx - half, 378, half * 2, 24 }, false, c.dim);
-    drawDigits (g, 57, 379, 22, "888", false); drawDigits (g, menuOpen ? 381.0f : 626.0f, 379, 22, "888", false);
-    drawText (g, "%", 111, 396, 10, amber, -1); drawText (g, "%", menuOpen ? 435.0f : 680.0f, 396, 10, amber, -1);
+    drawDigits (g, 57, 379, 22, "888", false); drawDigits (g, end - (menuOpen ? 91.0f : 90.0f), 379, 22, "888", false);
+    drawText (g, "%", 111, 396, 10, amber, -1); drawText (g, "%", end - (menuOpen ? 37.0f : 36.0f), 396, 10, amber, -1);
 
     if (menuOpen) drawPanel (g);
 }
@@ -880,14 +891,26 @@ void MeterProEditor::rebuild (float ps)
         scaled = juce::Image (juce::Image::RGB, w, h, false, juce::SoftwareImageType());
         juce::Graphics g (scaled);
         g.setImageResamplingQuality (moving ? juce::Graphics::lowResamplingQuality : juce::Graphics::highResamplingQuality);
-        g.drawImage (skins[skin], juce::Rectangle<int> (w, h).toFloat());
+        if (! full) g.drawImage (skins[skin], juce::Rectangle<int> (w, h).toFloat());
+        else
+        {
+            // En pantalla completa se estira solo el centro del frente: logo, bordes y reflejo quedan como son
+            const float k = ps * scale(), y = offsetY() * k, tall = designH * k;
+            const int iw = skins[skin].getWidth(), ih = skins[skin].getHeight(), cut = iw * 430 / 756, slice = iw * 30 / 756;
+            const int a = juce::roundToInt (430.0f * k), z = w - juce::roundToInt (296.0f * k);
+            g.fillAll (juce::Colours::black);
+            const int y0 = juce::roundToInt (y), hh = juce::roundToInt (tall);
+            g.drawImage (skins[skin], a, y0, juce::jmax (1, z - a), hh, cut, 0, slice, ih);
+            g.drawImage (skins[skin], 0, y0, a, hh, 0, 0, cut, ih);
+            g.drawImage (skins[skin], z, y0, w - z, hh, cut + slice, 0, iw - cut - slice, ih);
+        }
     }
     vuScale = makeScale (proc.choice ("vumode"), proc.choice ("vurange"));
     layout();
     auto canvas = scaled.createCopy();
     {
         juce::Graphics g (canvas);
-        g.addTransform (juce::AffineTransform::scale (ps * scale()));
+        g.addTransform (juce::AffineTransform::translation (0, offsetY()).scaled (ps * scale()));
         drawStatic (g);
     }
     cache = juce::NativeImageType().convert (canvas);
@@ -901,13 +924,15 @@ void MeterProEditor::paint (juce::Graphics& g)
     if (cacheKey != layoutKey() || ! juce::approximatelyEqual (ps, cacheScale)) rebuild (ps);
     g.drawImageTransformed (cache, juce::AffineTransform::scale ((float) getWidth() / (float) cache.getWidth(), (float) getHeight() / (float) cache.getHeight()));
 
-    g.addTransform (juce::AffineTransform::scale (scale()));
+    g.addTransform (juce::AffineTransform::translation (0, offsetY()).scaled (scale()));
     switch (view())
     {
         case viewVU:    drawNeedles (g); break;
         case viewGonio: drawGonio (g); break;
         case viewScope: drawScope (g); break;
         case viewCorr:  drawCorrelator (g); break;
+        case viewLevel: drawLevel (g); drawTransport (g); return;
+        case viewConsole: drawConsole (g); drawTransport (g); return;
         default:        drawSpectrum (g); break;
     }
     drawStrips (g);
@@ -917,7 +942,7 @@ void MeterProEditor::paint (juce::Graphics& g)
 void MeterProEditor::drawStrips (juce::Graphics& g) const
 {
     const auto& c = tintOf (proc);
-    const float cx = menuOpen ? 256.0f : 378.0f, half = menuOpen ? 115.0f : 240.0f, end = menuOpen ? 472.0f : 716.0f;
+    const float end = left + moduleW(), half = menuOpen ? 115.0f + extra() * 0.5f : 240.0f + extra() * 0.5f, cx = (menuOpen ? 256.0f : 378.0f) + extra() * 0.5f;
     auto glow = [&g] (Rect r, Colour k) { for (float e : { 5.0f, 3.0f, 1.5f }) { g.setColour (k.withAlpha (0.07f)); g.fillRoundedRectangle (r.expanded (e), e); } };
 
     if (total > noSignal + 1)
@@ -938,7 +963,7 @@ void MeterProEditor::drawStrips (juce::Graphics& g) const
         cells (g, r, false, c.lit);
     }
     drawDigits (g, 57, 379, 22, percentText[0], true);
-    drawDigits (g, menuOpen ? 381.0f : 626.0f, 379, 22, percentText[1], true);
+    drawDigits (g, end - (menuOpen ? 91.0f : 90.0f), 379, 22, percentText[1], true);
 }
 
 void MeterProEditor::drawNeedles (juce::Graphics& g) const
@@ -1330,7 +1355,7 @@ void MeterProEditor::timerCallback()
     const float dt = lastTick == 0 ? 0.016f : juce::jlimit (0.0f, 0.2f, (float) (now - lastTick) * 0.001f);
     lastTick = now;
 
-    if (std::abs ((float) getWidth() / (float) juce::jmax (1, getHeight()) - designW / designH) < 0.05f) misfitTicks = 0;
+    if (full || std::abs ((float) getWidth() / (float) juce::jmax (1, getHeight()) - designW / designH) < 0.05f) misfitTicks = 0;
     else if (++misfitTicks == 15 || misfitTicks == 60) applySize();      // insiste si el host quedo con otra proporcion
 
     const auto blocks = proc.blocks.load();
@@ -1346,6 +1371,7 @@ void MeterProEditor::timerCallback()
         updateNeedles (idle);
         if (view() == viewGonio) updateGonio (dt, idle);
         if (view() == viewFFT) updateSpectrum (dt, idle);
+        if (view() == viewLevel || view() == viewConsole) updateLevel (dt, idle);
 
         total = idle ? noSignal : proc.phase.total.load();
         balance = idle ? -1.0f : proc.phase.balance.load();
@@ -1379,6 +1405,15 @@ void MeterProEditor::mouseDown (const juce::MouseEvent& e)
         return;
     }
     if (h.type == Hit::number) { beginEdit (h); return; }
+    if (h.type == Hit::fader)
+    {
+        dragging = h.id;
+        dragArea = h.area;
+        const float line = faderY (gainOf (h.index)), y = toDesign (e.position).y;
+        grab = std::abs (y - line) < 14.0f ? y - line : 0.0f;          // si se agarra la perilla no salta
+        mouseDrag (e);
+        return;
+    }
     if (h.type == Hit::slider)
     {
         dragging = h.id;
@@ -1396,6 +1431,7 @@ void MeterProEditor::mouseDrag (const juce::MouseEvent& e)
 {
     mouse = toDesign (e.position);
     if (dragging.isEmpty()) return;
+    if (dragging.startsWith ("fader")) { setGain (dragging.substring (5).getIntValue(), faderGain (mouse.y - grab)); return; }
     auto* p = proc.state.getParameter (dragging);
     float v = juce::jlimit (0.0f, 1.0f, (mouse.x - dragArea.getX()) / dragArea.getWidth());
     if (dragging == "flo") v = juce::jmin (v, p->convertTo0to1 (juce::jmin (40000.0f, proc.value ("fhi") * 0.5f)));
@@ -1406,7 +1442,8 @@ void MeterProEditor::mouseDrag (const juce::MouseEvent& e)
 
 void MeterProEditor::mouseUp (const juce::MouseEvent&)
 {
-    if (dragging.isNotEmpty()) proc.state.getParameter (dragging)->endChangeGesture();
+    if (dragging.startsWith ("fader")) { if (audio != nullptr) audio->stripsChanged(); }
+    else if (dragging.isNotEmpty()) proc.state.getParameter (dragging)->endChangeGesture();
     dragging = {};
 }
 
@@ -1415,7 +1452,7 @@ void MeterProEditor::mouseMove (const juce::MouseEvent& e)
     mouse = toDesign (e.position);
     const auto* h = hitAt (mouse);
     setMouseCursor (h == nullptr ? juce::MouseCursor::NormalCursor
-                                 : (h->type == Hit::number ? juce::MouseCursor::IBeamCursor : (h->type == Hit::slider ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::PointingHandCursor)));
+                                 : (h->type == Hit::number ? juce::MouseCursor::IBeamCursor : (h->type == Hit::slider ? juce::MouseCursor::LeftRightResizeCursor : (h->type == Hit::fader ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::PointingHandCursor))));
 }
 
 void MeterProEditor::mouseExit (const juce::MouseEvent&) { mouse = { -1, -1 }; }
@@ -1423,6 +1460,7 @@ void MeterProEditor::mouseExit (const juce::MouseEvent&) { mouse = { -1, -1 }; }
 void MeterProEditor::mouseDoubleClick (const juce::MouseEvent& e)
 {
     const auto* h = hitAt (toDesign (e.position));
+    if (h != nullptr && h->type == Hit::fader) { setGain (h->index, 0.0f); if (audio != nullptr) audio->stripsChanged(); dragging = {}; return; }
     if (h == nullptr || h->type != Hit::slider) return;
     auto* p = proc.state.getParameter (h->id);
     setParam (h->id, p->convertFrom0to1 (p->getDefaultValue()));
@@ -1435,7 +1473,7 @@ void MeterProEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::Mous
     if (juce::approximatelyEqual (d, 0.0f)) return;
     String id;
     float amount = juce::jlimit (-0.05f, 0.05f, d * 0.08f);
-    if (const auto* h = hitAt (at)) { if (h->type != Hit::button) id = h->id; }
+    if (const auto* h = hitAt (at)) { if (h->type != Hit::button) id = h->id; if (id.startsWith ("fader") || id.startsWith ("gain")) { setGain (h->index, juce::jlimit (AudioControl::minGain, AudioControl::maxGain, std::round (gainOf (h->index) * 2.0f) * 0.5f + (d > 0 ? 0.5f : -0.5f))); if (audio != nullptr) audio->stripsChanged(); return; } }
     if (id.isEmpty() && view() == viewScope && Rect (left, top, moduleW(), moduleH).contains (at))
     {
         id = e.mods.isShiftDown() || e.mods.isCommandDown() ? "zv" : "zh";

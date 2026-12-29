@@ -31,8 +31,6 @@ bool AudioHost::start()
     startTimer (1000);
     if (types.empty()) { error = "Windows no tiene drivers de audio"; return false; }
 
-    input[0] = juce::jmax (0, settings.getIntValue ("inputL", 0));
-    input[1] = juce::jmax (0, settings.getIntValue ("inputR", 1));
     const auto wanted = settings.getValue ("driver");
     int found = -1;
     for (size_t i = 0; i < types.size(); ++i) if (types[i]->getTypeName() == wanted) found = (int) i;
@@ -64,14 +62,69 @@ void AudioHost::save()
     settings.setValue ("driver", types[(size_t) type]->getTypeName());
     settings.setValue ("device", deviceName);
     settings.setValue ("device " + types[(size_t) type]->getTypeName(), deviceName);
-    settings.setValue ("inputL", input[0].load());
-    settings.setValue ("inputR", input[1].load());
+    if (device != nullptr) saveStrips();
+}
+
+// Cada placa recuerda su consola: canales elegidos, mute, lado, fader y pares
+void AudioHost::saveStrips()
+{
+    if (device == nullptr) return;
+    juce::StringArray all;
+    for (int i = 0; i < channels; ++i)
+    {
+        const auto& s = strips[(size_t) i];
+        all.add (String ((int) s.on.load()) + "," + String ((int) s.mute.load()) + "," + String (s.side.load()) + "," + String (s.gain.load(), 1) + "," + String ((int) links[(size_t) (i / 2)]));
+    }
+    settings.setValue (stripsKey(), all.joinIntoString (";"));
+}
+
+void AudioHost::loadStrips()
+{
+    const auto all = juce::StringArray::fromTokens (settings.getValue (stripsKey()), ";", {});
+    const bool known = all.size() == channels;
+    links.fill (true);
+    for (int i = 0; i < maxInputs; ++i)
+    {
+        auto& s = strips[(size_t) i];
+        s.solo = false; s.mute = false; s.gain = 0.0f; s.level = -200.0f; s.peak = -200.0f;
+        s.on = i < 2 && i < channels;
+        s.side = i % 2 == 0 ? 1 : 2;
+        if (known && i < channels)
+        {
+            const auto v = juce::StringArray::fromTokens (all[i], ",", {});
+            s.on = v[0].getIntValue() != 0; s.mute = v[1].getIntValue() != 0;
+            s.side = juce::jlimit (1, 3, v[2].getIntValue());
+            s.gain = juce::jlimit (minGain, maxGain, v[3].getFloatValue());
+            links[(size_t) (i / 2)] = v[4].getIntValue() != 0;
+        }
+        power[(size_t) i] = top[(size_t) i] = 0; smooth[(size_t) i] = 0;
+    }
+    if (channels % 2 == 1) { links[(size_t) (channels / 2)] = false; if (! known) strips[(size_t) (channels - 1)].side = 3; }
+}
+
+void AudioHost::setLinked (int pair, bool on)
+{
+    const int i = juce::jlimit (0, maxInputs / 2 - 1, pair) * 2;
+    if (i + 1 >= channels) return;
+    links[(size_t) pair] = on;
+    auto& a = strips[(size_t) i];
+    auto& b = strips[(size_t) i + 1];
+    if (on)
+    {
+        a.side = 1; b.side = 2;
+        const bool any = a.on.load() || b.on.load();
+        a.on = any; b.on = any;
+        b.gain = a.gain.load(); b.mute = a.mute.load(); b.solo = a.solo.load();
+    }
+    else { a.side = 3; b.side = 3; }        // sueltos son dos fuentes mono: van al centro
+    stripsChanged();
 }
 
 void AudioHost::close()
 {
     if (device != nullptr) { device->stop(); device->close(); device.reset(); }
     running = false;
+    channels = 0;
 }
 
 // rate y buffer en 0 = los que la placa ya esta usando, para no cambiarle nada a otro programa
@@ -89,7 +142,9 @@ void AudioHost::open (double rate, int size)
     if (device == nullptr) { error = "No se pudo abrir la placa"; return; }
     if (device->getLastError().isNotEmpty() && device->getInputChannelNames().isEmpty()) { error = device->getLastError(); device.reset(); return; }
 
-    const int channels = device->getInputChannelNames().size();
+    names = device->getInputChannelNames();
+    for (auto& n : names) n = n.trim();
+    channels = juce::jmin (maxInputs, names.size());
     if (channels == 0) { error = "La placa no tiene entradas"; device.reset(); return; }
 
     const auto rates = device->getAvailableSampleRates();
@@ -112,7 +167,7 @@ void AudioHost::open (double rate, int size)
         device.reset();
         return;
     }
-    for (int c = 0; c < 2; ++c) if (input[c] >= channels) input[c] = juce::jmin (c, channels - 1);
+    loadStrips();
     device->start (this);
     save();
 }
@@ -150,19 +205,6 @@ std::vector<AudioControl::Row> AudioHost::rows()
     Row b; b.title = "Placa"; b.names = types[(size_t) type]->getDeviceNames (true); b.on = b.names.indexOf (deviceName);
     b.pick = [this, names = b.names] (int i) { pickDevice (names[i]); };
     r.push_back (b);
-
-    juce::StringArray inputs;
-    if (device != nullptr)
-    {
-        const auto names = device->getInputChannelNames();
-        for (int i = 0; i < names.size(); ++i) inputs.add (String (i + 1) + "  " + names[i].trim());
-    }
-    for (int c = 0; c < 2; ++c)
-    {
-        Row e; e.title = c == 0 ? "Entrada L" : "Entrada R"; e.names = inputs; e.on = inputs.isEmpty() ? -1 : input[c].load();
-        e.pick = [this, c] (int i) { input[c] = i; ++changes; save(); };
-        r.push_back (e);
-    }
 
     Row f; f.title = "Frecuencia";
     Row g; g.title = "Buffer";
@@ -216,6 +258,7 @@ void AudioHost::timerCallback()
 
 void AudioHost::audioDeviceAboutToStart (juce::AudioIODevice* d)
 {
+    rate = d->getCurrentSampleRate() > 0 ? d->getCurrentSampleRate() : 48000.0;
     proc.prepareToPlay (d->getCurrentSampleRate(), buffer.getNumSamples());
     running = true;
 }
@@ -227,15 +270,40 @@ void AudioHost::audioDeviceIOCallbackWithContext (const float* const* in, int nu
 {
     for (int c = 0; c < numOut; ++c) if (out[c] != nullptr) juce::FloatVectorOperations::clear (out[c], samples);
     calls.fetch_add (1);
+    const int count = juce::jmin (channels, numIn);
+    bool anySolo = false;
+    for (int k = 0; k < count; ++k) anySolo = anySolo || (strips[(size_t) k].on.load() && strips[(size_t) k].solo.load());
+
+    int sides = 0;
     for (int at = 0; at < samples;)
     {
         const int n = juce::jmin (samples - at, buffer.getNumSamples());
-        for (int c = 0; c < 2; ++c)
+        buffer.clear (0, n);
+        const double coef = 1.0 - std::exp (-n / (0.3 * rate)), fall = std::pow (10.0, -(20.0 / 1.7) / 20.0 * n / rate);
+        for (int k = 0; k < count; ++k)
         {
-            const int k = input[c].load();
-            if (k < numIn && in[k] != nullptr) juce::FloatVectorOperations::copy (buffer.getWritePointer (c), in[k] + at, n);
-            else juce::FloatVectorOperations::clear (buffer.getWritePointer (c), n);
+            auto& s = strips[(size_t) k];
+            const float* x = in[k] != nullptr ? in[k] + at : nullptr;
+            const float dB = s.gain.load(), gain = dB <= minGain + 0.01f ? 0.0f : juce::Decibels::decibelsToGain (dB);
+            const bool live = s.on.load() && ! s.mute.load() && (! anySolo || s.solo.load());
+
+            // El medidor va despues del fader y antes del mute
+            double sum = 0, high = 0;
+            if (x != nullptr) for (int i = 0; i < n; ++i) { const double v = x[i]; if (std::abs (v) < 1000.0) { sum += v * v; high = juce::jmax (high, std::abs (v)); } }
+            auto& p = power[(size_t) k]; auto& t = top[(size_t) k];
+            p += (sum / n * gain * gain - p) * coef;
+            t = juce::jmax (high * gain, t * fall);
+            s.level.store (sineDb (p), std::memory_order_relaxed);
+            s.peak.store (sineDb (0.5 * t * t), std::memory_order_relaxed);
+
+            const float from = smooth[(size_t) k], to = live ? gain : 0.0f;
+            smooth[(size_t) k] = to;
+            const int side = s.side.load();
+            if (live) sides |= side;
+            if (x == nullptr || (from <= 0.0f && to <= 0.0f)) continue;
+            for (int c = 0; c < 2; ++c) if ((side >> c & 1) != 0) buffer.addFromWithRamp (c, 0, x, n, from, to);
         }
+        proc.fed.store (sides == 0 ? 3 : sides, std::memory_order_relaxed);
         juce::AudioBuffer<float> part (buffer.getArrayOfWritePointers(), 2, n);
         proc.processBlock (part, midi);
         at += n;

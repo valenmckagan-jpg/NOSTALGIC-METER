@@ -21,7 +21,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     };
     const StringArray channels { "L", "R", "L+R", "Mid", "Side" }, no { "No", "Si" };
 
-    pick ("view", "Pantalla", { "VU", "Goniometro", "Osciloscopio", "Correlador", "FFT" }, viewGonio);
+    pick ("view", "Pantalla", { "VU", "Goniometro", "Osciloscopio", "Correlador", "FFT", "Nivel" }, viewGonio);
     pick ("freeze", "Congelar", no, 0);
 
     pick ("vumode", "VU: medicion", { "VU", "PPM", "dBFS", "SPL" }, 0);
@@ -52,6 +52,19 @@ static juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     pick ("block", "FFT: block size", { "Auto", "512", "1024", "2048", "4096", "8192", "16384", "32768", "65536" }, 0);
     pick ("fchannel", "FFT: canal", channels, 2);
     pick ("peaks", "FFT: picos", no, 1);
+
+    pick ("lunit", "Nivel: unidad", { "dBFS", "dBu", "dBm", "dBW", "dB SPL", "LUFS" }, unitU);
+    pick ("lbands", "Nivel: bandas", { "4", "10", "31" }, 1);
+    pick ("lweight", "Nivel: ponderacion", { "Z", "A", "C" }, 0);
+    pick ("lresp", "Nivel: respuesta", { "Rapida", "Lenta", "Pico" }, 1);
+    pick ("lchannel", "Nivel: canal", { "L", "R", "L+R" }, 2);
+    pick ("lrange", "Nivel: rango", { "60 dB", "90 dB", "120 dB" }, 0);
+    number ("lcal", "Nivel: 0 dBFS de la placa", { 0.0f, 30.0f }, 18.0f, "dBu");
+    number ("lohms", "Nivel: impedancia", logRange (1.0f, 10000.0f), 600.0f, "ohm");
+    number ("lmic", "Nivel: 0 dBFS del microfono", { 40.0f, 180.0f }, 100.0f, "dB SPL");
+    number ("lgoal", "LUFS: objetivo", { -40.0f, -5.0f }, -14.0f, "LUFS");
+    pick ("lhist", "LUFS: historial", { "1 min", "5 min" }, 0);
+    number ("lthr", "Contador: umbral", { -111.0f, -20.0f }, -111.0f, "dBFS");
     return p;
 }
 
@@ -76,6 +89,8 @@ void MeterProProcessor::prepareToPlay (double sr, int maxBlock)
     for (auto& m : meters) m.prepare (fs);
     phase.prepare (fs, scratch.getNumSamples());
     writer.prepare (fs);
+    level.prepare (fs, scratch.getNumSamples());
+    loudness.prepare (fs);
 }
 
 void MeterProProcessor::crossovers (float* f) const
@@ -83,6 +98,30 @@ void MeterProProcessor::crossovers (float* f) const
     f[0] = value ("x1");
     f[1] = juce::jmax (value ("x2"), f[0] * 1.25f);
     f[2] = juce::jmax (value ("x3"), f[1] * 1.25f);
+}
+
+float MeterProProcessor::unitOffset (int unit) const
+{
+    // 0 dBu = 0,775 V, que sobre 600 ohm son 1 mW = 0 dBm
+    const float dbm = value ("lcal") + 10.0f * std::log10 (600.0f / juce::jmax (0.1f, value ("lohms")));
+    switch (unit)
+    {
+        case unitU:   return value ("lcal");
+        case unitM:   return dbm;
+        case unitW:   return dbm - 30.0f;
+        case unitSPL: return value ("lmic");
+        default:      return 0.0f;
+    }
+}
+
+float MeterProProcessor::levelOf (const std::array<std::atomic<float>, 2>& v) const
+{
+    const int c = choice ("lchannel"), on = fed.load();
+    if (c < 2) return v[(size_t) c].load();
+    if (on == 1 || on == 2) return v[(size_t) (on - 1)].load();
+    const float l = v[0].load(), r = v[1].load();
+    if (juce::jmax (l, r) <= silence + 1) return silence;
+    return (float) (10.0 * std::log10 (0.5 * (std::pow (10.0, l * 0.1) + std::pow (10.0, r * 0.1))));
 }
 
 float MeterProProcessor::reading (int c) const
@@ -125,6 +164,9 @@ void MeterProProcessor::measure (juce::AudioBuffer<T>& buffer)
             meters[c].process (d, n);
         }
         phase.process (scratch.getArrayOfReadPointers(), n, mode, value ("resp") * 0.001f, cuts);
+        loudness.process (scratch.getArrayOfReadPointers(), n, value ("lthr"), paused.load());
+        if (open && choice ("view") == viewLevel)
+            level.process (scratch.getArrayOfReadPointers(), n, levelBands(), choice ("lweight"), choice ("lresp"), cuts);
         if (open) writer.write (scratch.getArrayOfReadPointers(), n);
     }
 }

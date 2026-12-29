@@ -1,4 +1,4 @@
-﻿; Instalador de Nostalgic Meter Pro. Lo arma GitHub solo; ver .github/workflows
+﻿; Instalador de Meter Pro V2. Lo arma GitHub solo; ver .github/workflows
 Unicode true
 Target amd64-unicode
 SetCompressor /SOLID lzma
@@ -10,11 +10,10 @@ SetCompressor /SOLID lzma
   !define ORIGEN "..\descarga"
 !endif
 
-!define NOMBRE  "Nostalgic Meter Pro"
+!define NOMBRE  "Meter Pro V2"
 !define EMPRESA "Nostalgic Plugins"
-!define BUNDLE  "Nostalgic Meter Pro.vst3"
-!define BINARIO "${BUNDLE}\Contents\x86_64-win\${BUNDLE}"
-!define PROGRAMA "Nostalgic Meter Pro.exe"
+!define BUNDLE  "Meter Pro V2.vst3"
+!define PROGRAMA "Meter Pro V2.exe"
 !define CLAVE   "Software\Microsoft\Windows\CurrentVersion\Uninstall\NostalgicMeterPro"
 
 !include "MUI2.nsh"
@@ -22,7 +21,10 @@ SetCompressor /SOLID lzma
 !include "WinVer.nsh"
 
 Name "${NOMBRE}"
-OutFile "Nostalgic-Meter-Pro-${VERSION}-Instalador.exe"
+OutFile "Meter-Pro-V2-Instalador.exe"
+
+; La version 1 se llamaba distinto: se quita para que no queden dos
+!define VIEJO1 "Nostalgic Meter Pro"
 InstallDir "$PROGRAMFILES64\${EMPRESA}\${NOMBRE}"
 RequestExecutionLevel admin
 ManifestDPIAware true
@@ -48,7 +50,7 @@ VIAddVersionKey "LegalCopyright" "${EMPRESA}"
 !define MUI_HEADERIMAGE_UNBITMAP "cabecera.bmp"
 !define MUI_ABORTWARNING
 
-!define MUI_WELCOMEPAGE_TITLE "${NOMBRE} ${VERSION}"
+!define MUI_WELCOMEPAGE_TITLE "${NOMBRE}"
 !define MUI_WELCOMEPAGE_TEXT "$(BIENVENIDA)"
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW TextoBoton
 !insertmacro MUI_PAGE_WELCOME
@@ -65,8 +67,8 @@ VIAddVersionKey "LegalCopyright" "${EMPRESA}"
 !insertmacro MUI_LANGUAGE "Spanish"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString BIENVENIDA ${LANG_SPANISH} "Medidor VST3: VU, goniómetro, osciloscopio, correlador por bandas y analizador FFT.$\r$\n$\r$\nCierra Reaper o el programa de audio que uses y presiona Instalar.$\r$\n$\r$\nSe instalan el plugin, en la carpeta VST3 de Windows, y el programa independiente, con acceso directo en el escritorio."
-LangString BIENVENIDA ${LANG_ENGLISH} "VST3 metering suite: VU, goniometer, oscilloscope, multiband correlator and FFT analyzer.$\r$\n$\r$\nClose Reaper or your audio software, then press Install.$\r$\n$\r$\nInstalls the plugin into the standard Windows VST3 folder and the standalone app, with a desktop shortcut."
+LangString BIENVENIDA ${LANG_SPANISH} "Medidor VST3: VU, nivel en dBu, dBFS, dBm, dBW, dB SPL y LUFS, goniómetro, osciloscopio, correlador y FFT.$\r$\n$\r$\nCierra Reaper o el programa de audio que uses y presiona Instalar.$\r$\n$\r$\nSe instalan el plugin, en la carpeta VST3 de Windows, y el programa independiente, con acceso directo en el escritorio."
+LangString BIENVENIDA ${LANG_ENGLISH} "VST3 metering suite: VU, level in dBu, dBFS, dBm, dBW, dB SPL and LUFS, goniometer, oscilloscope, correlator and FFT.$\r$\n$\r$\nClose Reaper or your audio software, then press Install.$\r$\n$\r$\nInstalls the plugin into the standard Windows VST3 folder and the standalone app, with a desktop shortcut."
 LangString LISTO ${LANG_SPANISH} "¡${NOMBRE} ya está instalado!"
 LangString LISTO ${LANG_ENGLISH} "${NOMBRE} is installed!"
 LangString FINAL ${LANG_SPANISH} "Para medir tu placa: abre ${NOMBRE} desde el escritorio y elige la placa en AUDIO.$\r$\n$\r$\nComo plugin: abre tu programa de audio y busca ${NOMBRE} en la lista de efectos.$\r$\n$\r$\nSi en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan."
@@ -85,11 +87,11 @@ LangString VIEJO ${LANG_ENGLISH} "${NOMBRE} requires 64-bit Windows 10 or 11."
 !endif
 
 ; Quita la versión anterior. Si un programa la está usando, avisa en vez de dejarla a medias
-!macro QuitarPrograma
+!macro QuitarPrograma EXE
   ${Do}
     ClearErrors
-    Delete "$INSTDIR\${PROGRAMA}"
-    ${IfNot} ${FileExists} "$INSTDIR\${PROGRAMA}"
+    Delete "${EXE}"
+    ${IfNot} ${FileExists} "${EXE}"
       ${ExitDo}
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(ENUSO)" /SD IDCANCEL IDRETRY +3
@@ -98,21 +100,21 @@ LangString VIEJO ${LANG_ENGLISH} "${NOMBRE} requires 64-bit Windows 10 or 11."
   ${Loop}
 !macroend
 
-!macro QuitarPlugin
+!macro QuitarPlugin PAQUETE
   ${Do}
-    ${IfNot} ${FileExists} "$COMMONFILES64\VST3\${BINARIO}"
+    ${IfNot} ${FileExists} "$COMMONFILES64\VST3\${PAQUETE}\Contents\x86_64-win\${PAQUETE}"
       ${ExitDo}
     ${EndIf}
     ClearErrors
-    Delete "$COMMONFILES64\VST3\${BINARIO}"
-    ${IfNot} ${FileExists} "$COMMONFILES64\VST3\${BINARIO}"
+    Delete "$COMMONFILES64\VST3\${PAQUETE}\Contents\x86_64-win\${PAQUETE}"
+    ${IfNot} ${FileExists} "$COMMONFILES64\VST3\${PAQUETE}\Contents\x86_64-win\${PAQUETE}"
       ${ExitDo}
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(ENUSO)" /SD IDCANCEL IDRETRY +3
       SetErrorLevel 2
       Quit
   ${Loop}
-  RMDir /r "$COMMONFILES64\VST3\${BUNDLE}"
+  RMDir /r "$COMMONFILES64\VST3\${PAQUETE}"
 !macroend
 
 Function TextoBoton
@@ -134,8 +136,18 @@ FunctionEnd
 
 Section "Plugin"
   SetShellVarContext all
-  !insertmacro QuitarPrograma
-  !insertmacro QuitarPlugin
+  !insertmacro QuitarPrograma "$INSTDIR\${PROGRAMA}"
+  !insertmacro QuitarPlugin "${BUNDLE}"
+
+  StrCpy $1 "$PROGRAMFILES64\${EMPRESA}\${VIEJO1}"
+  !insertmacro QuitarPrograma "$1\${VIEJO1}.exe"
+  !insertmacro QuitarPlugin "${VIEJO1}.vst3"
+  Delete "$1\LEEME.txt"
+  Delete "$1\icono.ico"
+  Delete "$1\Desinstalar.exe"
+  RMDir "$1"
+  Delete "$SMPROGRAMS\${VIEJO1}.lnk"
+  Delete "$DESKTOP\${VIEJO1}.lnk"
 
   SetOutPath "$COMMONFILES64\VST3\${BUNDLE}"
   File /r "${ORIGEN}\${BUNDLE}\*.*"
@@ -161,8 +173,8 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext all
-  !insertmacro QuitarPrograma
-  !insertmacro QuitarPlugin
+  !insertmacro QuitarPrograma "$INSTDIR\${PROGRAMA}"
+  !insertmacro QuitarPlugin "${BUNDLE}"
   Delete "$SMPROGRAMS\${NOMBRE}.lnk"
   Delete "$DESKTOP\${NOMBRE}.lnk"
   Delete "$INSTDIR\LEEME.txt"

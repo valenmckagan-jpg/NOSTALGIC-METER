@@ -26,6 +26,15 @@ public:
     void showPanel() override;
     int revision() const override { return changes; }
 
+    int inputs() const override { return channels; }
+    juce::String inputName (int i) const override { return names[i]; }
+    Strip& strip (int i) override { return strips[(size_t) juce::jlimit (0, maxInputs - 1, i)]; }
+    bool linked (int pair) const override { return links[(size_t) juce::jlimit (0, maxInputs / 2 - 1, pair)]; }
+    void setLinked (int pair, bool) override;
+    void stripsChanged() override { ++changes; saveStrips(); }
+    int bits() const override { return device != nullptr ? device->getCurrentBitDepth() : 0; }
+    int bufferSize() const override { return device != nullptr ? device->getCurrentBufferSizeSamples() : 0; }
+
 private:
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart (juce::AudioIODevice*) override;
@@ -39,6 +48,9 @@ private:
     void pickDevice (const juce::String& name);
     void open (double rate, int buffer);
     void close();
+    void loadStrips();
+    void saveStrips();
+    juce::String stripsKey() const { return "console " + types[(size_t) type]->getTypeName() + " " + deviceName; }
 
     MeterProProcessor& proc;
     juce::PropertiesFile& settings;
@@ -46,7 +58,13 @@ private:
     int type = 0;
     juce::String deviceName, error;
     std::unique_ptr<juce::AudioIODevice> device;
-    std::atomic<int> input[2] { { 0 }, { 1 } };
+    std::array<Strip, maxInputs> strips;
+    std::array<bool, maxInputs / 2> links {};
+    std::array<double, maxInputs> power {}, top {};      // solo del hilo de audio
+    std::array<float, maxInputs> smooth {};
+    juce::StringArray names;
+    int channels = 0;
+    double rate = 48000.0;
     std::atomic<bool> running { false };
     std::atomic<juce::uint32> calls { 0 };
     juce::uint32 lastCalls = 0;
