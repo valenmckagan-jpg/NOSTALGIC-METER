@@ -1,0 +1,86 @@
+NOSTALGIC HARMONIC COMPARE 1.0.0
+Comparador de distorsión armónica y ruido para Windows 10 y 11 (64 bits), VST3
+Nostalgic Plugins - gratuito
+
+
+INSTALAR
+Cierra tu programa de audio y abre el instalador. Eso es todo.
+Para quitarlo: Configuración de Windows > Aplicaciones > Nostalgic Harmonic
+Compare.
+
+A mano: copia la carpeta "Nostalgic Harmonic Compare.vst3" completa en
+   C:\Program Files\Common Files\VST3
+Si en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan.
+
+Windows puede avisar que el archivo viene de internet o de un editor
+desconocido, porque el plugin no tiene firma digital.
+
+
+PRIMERA MEDICIÓN
+Se usan dos copias en el mismo canal:
+   1. Harmonic Compare  -> toca ANALIZADOR para que pase a GENERADOR
+   2. El plugin que quieres medir
+   3. Harmonic Compare  -> déjalo como ANALIZADOR
+En el analizador toca TONO y pon el generador en ON. Con el plugin a medir en
+el nivel y los ajustes que quieras, toca CAPTURAR EN A. Cambia de plugin y
+repite: la siguiente captura va sola a B, C y D.
+
+Mientras suena el tono, el analizador corta la salida. Para oírlo, pon
+ESCUCHAR en SI y baja antes el volumen.
+
+Para comparar bien, mide todos los plugins con el mismo tono y el mismo nivel:
+la distorsión cambia mucho según cuánto les entra.
+
+
+ARMÓNICOS
+THD         Distorsión armónica total, sumando de H2 a H10.
+PRINCIPAL   El armónico más fuerte, y si es par o impar.
+PARES / IMPARES   Cómo se reparte la distorsión.
+Un armónico tapado por el ruido no se cuenta.
+
+RUIDO
+El generador entrega silencio y se mide lo que el plugin agrega solo: nivel
+total, ponderado, zumbido de red (50 o 60 Hz), relación señal/ruido respecto
+del nivel del generador, y a cuántos bits equivale.
+Algunos plugins solo agregan ruido cuando pasa audio: ahí dirá SILENCIO.
+0 dBFS es el nivel de una senoide a fondo de escala.
+
+
+CAPTURAS
+Clic en una tarjeta     Elige dónde va la próxima captura.
+Interruptor             Apaga o prende esa captura en el gráfico.
+Doble clic              Cambia el nombre.
+Clic derecho            Borrar, mostrar solo esta, mostrar todas.
+Se guardan con el proyecto.
+
+ZOOM
+Arrastra sobre el gráfico para elegir la zona, o usa la rueda del ratón.
+CAPTURAR ZONA guarda solo esa parte. Doble clic o VER TODO para volver.
+
+GENERADOR
+De 1 Hz a la mitad del muestreo del proyecto. La frecuencia se ajusta al punto
+más cercano del FFT (999 Hz en lugar de 1000) para medir con precisión.
+Cuanto más agudo el tono, menos armónicos entran: lo que queda afuera se marca
+en rojo. Para llegar a 96 kHz el proyecto tiene que estar en 192 kHz.
+Todos los generadores abiertos comparten el mismo tono y nivel.
+
+CONFIG
+BLOQUE       512 a 65536. Más grande: más detalle y menos ruido de fondo.
+OVERLAP      Más alto: imagen más fluida, más uso de procesador.
+AVG          Velocidad de respuesta. INFINITO promedia todo lo que pasa.
+VENTANA      BLACKMAN-H para casi todo.
+CURVA        Inclina el dibujo. No cambia los valores.
+PONDERACIÓN  Plana, A o ITU 468, para el dibujo del ruido.
+MÍNIMA       Por profundidad de bits, o escribe el valor.
+DESDE/HASTA  Rango en que se mide el ruido.
+CALIBRAR     Lleva el tono que llega al nivel del generador, para comparar
+             plugins que cambian el volumen. Otro clic lo quita.
+
+Todo valor subrayado en naranja se puede tocar para cambiarlo o escribirlo.
+
+SI DICE "FALTA EL GENERADOR" y ya lo pusiste: en Reaper, las dos copias tienen
+que correr en el mismo proceso (no uses "Run as: Dedicated process").
+
+
+Hecho con JUCE (juce.com). VST es una marca de Steinberg Media Technologies GmbH.
+Tipografía Michroma, licencia SIL Open Font License 1.1.
