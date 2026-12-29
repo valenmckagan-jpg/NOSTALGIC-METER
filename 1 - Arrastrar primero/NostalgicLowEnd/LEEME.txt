@@ -1,0 +1,89 @@
+NOSTALGIC LOW END MASTER 1.0.0
+Procesador de graves para mastering, para Windows 10 y 11 (64 bits), VST3
+Nostalgic Plugins - gratuito
+
+
+INSTALAR
+Cierra tu programa de audio y abre el instalador. Eso es todo.
+Para quitarlo: Configuración de Windows > Aplicaciones > Nostalgic Low End
+Master.
+
+A mano: copia la carpeta "Nostalgic Low End Master.vst3" completa en
+   C:\Program Files\Common Files\VST3
+Si en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan.
+
+Windows puede avisar que el archivo viene de internet o de un editor
+desconocido, porque el plugin no tiene firma digital.
+
+
+PARA EMPEZAR
+Ponlo en el canal master. Al abrirlo no cambia nada: todo empieza en cero.
+   1. Toca LOW END en ESCUCHAR y arrastra las líneas blancas del gráfico
+      hasta tener el rango que quieres trabajar.
+   2. Toca una banda (SUB, BAJO, CUERPO) en la barra de colores. Los módulos
+      de abajo pasan a controlar esa banda.
+   3. Vuelve a TODO y ajusta. DIFERENCIA deja oír solo lo que cambiaste.
+
+
+CROSSOVER
+BANDAS      1, 2 o 3. Con 3 aparece CUERPO, hasta 250 Hz.
+LÍNEAS      Arrastra para mover el corte (20 a 500 Hz) o haz clic en el
+            número para escribirlo. La primera en ABIERTO toma desde 0 Hz.
+PENDIENTE   12, 24 o 48 dB por octava. Más alta: separación más marcada.
+FASE        LINEAL no altera la fase, pero agrega unos 114 a 124 ms de
+            latencia, que el programa de audio compensa, y puede ablandar algo
+            el golpe. MÍNIMA no tiene latencia. Para masterizar conviene
+            LINEAL; para tocar o grabar en vivo, MÍNIMA.
+
+
+MONO (el centro)
+NIVEL        Sube o baja el centro de la banda.
+COMPRESIÓN   Empareja las notas: baja las que sobresalen del promedio, hasta
+             la cantidad elegida. No tiene umbral que ajustar.
+
+ESTÉREO (los costados)
+ANCHO        0 % deja la banda en mono, 100 % como está, 200 % el doble.
+NIVEL        Ajuste fino en dB. Con ANCHO en 0 % no actúa.
+
+DEFINICIÓN
+ARMÓNICOS    Agrega segundo y tercer armónico, para que el grave se entienda
+             en parlantes chicos.
+ATAQUE       Realza el comienzo de cada golpe sin subir la cola.
+LIMPIEZA     Acorta la cola entre un golpe y el siguiente.
+
+El interruptor de cada módulo lo apaga solo en esa banda.
+Doble clic en una perilla la vuelve a cero. Con Shift se mueve más fino.
+Clic en el valor para escribirlo.
+
+
+ESCUCHAR
+Deja oír una parte sola: LOW END, cada banda, MONO, ESTÉREO, RESTO (lo que
+queda fuera) o DIFERENCIA. Otro clic vuelve a TODO. Vuelve a TODO antes de
+exportar: lo que se escucha es lo que se exporta.
+
+IGUALAR VOL. compensa el volumen para comparar con BYPASS sin que lo más
+fuerte parezca mejor. Apágalo antes de exportar.
+
+
+SABER SI SATURA
+ENTRADA y SALIDA muestran el nivel de cada canal. Si la señal pasa de 0, la
+luz roja queda encendida hasta que hagas clic en los medidores.
+PICO        Pico real (true peak) más alto de la salida. Si pasa de 0 dice
+            SATURA y cuánto.
+LUFS        Volumen de los últimos 3 segundos.
+GANANCIA    Baja la salida cuando satura. Si dice SATURA +1.5 dB, bájala
+            1.5 dB o más. El plugin no recorta ni limita: solo avisa.
+
+
+VISTAS
+ESPECTRO     Mono, estéreo y resto por separado, con el original punteado.
+DEFINICIÓN   La onda del low end antes y después. En verde, el ataque
+             agregado.
+ESTÉREO      Correlación por frecuencia: +1 es mono, 0 muy abierto, y por
+             debajo de 0 (zona roja) se cancela al sumar en mono.
+
+MENU: aspecto negro o aluminio, tamaño, y poner los controles en cero.
+
+
+Hecho con JUCE (juce.com). VST es una marca de Steinberg Media Technologies GmbH.
+Tipografía Michroma, licencia SIL Open Font License 1.1.
