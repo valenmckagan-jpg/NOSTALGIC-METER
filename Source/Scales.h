@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-enum Mode { modeVU = 0, modePPM, modeDBFS, modeSPL, modeGR };
+enum Mode { modeVU = 0, modePPM, modeDBFS, numModes };
 
 // Una carátula: qué números lleva y en qué ángulo cae cada valor.
 struct Scale
@@ -48,6 +48,11 @@ inline Scale makeScale (int mode, int range)
                 s.name = "1 - 7"; s.lo = -14.4f; s.hi = 14.4f; minors (-10, 10, 4);
                 for (int i = 1; i <= 7; ++i) s.major.push_back ({ (i - 4) * 4.0f, std::to_string (i) });
             }
+            else if (range == 3)
+            {
+                s.name = "-6 +6"; s.lo = -6.6f; s.hi = 6.6f; s.signs = true; s.red = 4.0f;
+                majors ({ -6, -4, -2, 0, 2, 4, 6 }); minors (-5.5f, 5.5f, 0.5f);
+            }
             else if (range == 2)
             {
                 s.name = "EBU 12"; s.lo = -14.4f; s.hi = 14.4f; s.signs = true;
@@ -72,6 +77,11 @@ inline Scale makeScale (int mode, int range)
                 s.name = "60 dB"; s.lo = -62; s.hi = 2;
                 majors ({ -60, -50, -40, -30, -20, -10, 0 }); minors (-55, -5, 5);
             }
+            else if (range == 3)
+            {
+                s.name = "10 dB"; s.lo = -10.4f; s.hi = 0.4f; s.red = -2.0f;
+                majors ({ -10, -8, -6, -4, -2, 0 }); minors (-9.5f, -0.5f, 0.5f);
+            }
             else
             {
                 s.name = "20 dB"; s.lo = -20.8f; s.hi = 0.8f; s.red = -3.0f;
@@ -79,26 +89,7 @@ inline Scale makeScale (int mode, int range)
             }
             break;
 
-        case modeSPL:
-            s.unit = "dB SPL"; s.red = 95.0f;
-            if (range == 0)
-            {
-                s.name = "50 - 110"; s.lo = 48; s.hi = 112;
-                majors ({ 50, 60, 70, 80, 90, 100, 110 }); minors (52, 108, 2);
-            }
-            else if (range == 1)
-            {
-                s.name = "30 - 110"; s.lo = 27; s.hi = 113;
-                majors ({ 30, 40, 50, 60, 70, 80, 90, 100, 110 }); minors (35, 105, 5);
-            }
-            else
-            {
-                s.name = "70 - 100"; s.lo = 69; s.hi = 101;
-                majors ({ 70, 75, 80, 85, 90, 95, 100 }); minors (71, 99, 1);
-            }
-            break;
-
-        default:   // VU y GR comparten carátula
+        default:   // VU
             s.unit = "VU"; s.red = 0.0f; s.signs = true;
             if (range == 0)
             {
@@ -110,6 +101,11 @@ inline Scale makeScale (int mode, int range)
             {
                 s.name = "-40 +6"; s.lo = -42; s.hi = 7;
                 majors ({ -40, -30, -20, -10, -5, 0, 6 }); minors (-35, -15, 10); minors (-9, 5, 1);
+            }
+            else if (range == 3)
+            {
+                s.name = "-5 +3"; s.lo = -5.3f; s.hi = 3.3f;
+                majors ({ -5, -4, -3, -2, -1, 0, 1, 2, 3 }); minors (-4.75f, 2.75f, 0.25f);
             }
             else
             {

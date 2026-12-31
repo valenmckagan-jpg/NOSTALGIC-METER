@@ -41,8 +41,7 @@ public:
         ppmAttack  = 1.0 - std::exp (-1.0 / (0.0032 * sr));
         ppmRelease = std::pow (10.0, -(24.0 / 2.8) / 20.0 / sr);   // cae 24 dB en 2,8 s
         dbfsRelease = std::pow (10.0, -(20.0 / 1.7) / 20.0 / sr);  // cae 20 dB en 1,7 s
-        splCoef = 1.0 - std::exp (-1.0 / (0.125 * sr));            // respuesta "Fast"
-        ppm = dbfs = spl = 0.0;
+        ppm = dbfs = 0.0;
         publish();
     }
 
@@ -58,7 +57,6 @@ public:
             vu.step (a * 1.5707963267948966);                      // promedio de una senoide = su pico
             ppm = a > ppm ? ppm + (a - ppm) * ppmAttack : ppm * ppmRelease;
             dbfs = std::max (a, dbfs * dbfsRelease);
-            spl += (a * a - spl) * splCoef;
             blockPeak = std::max (blockPeak, (float) a);
         }
 
@@ -71,7 +69,7 @@ public:
         publish();
     }
 
-    std::atomic<float> vuDb { -140.0f }, ppmDb { -140.0f }, dbfsDb { -140.0f }, splDb { -140.0f };
+    std::atomic<float> vuDb { -140.0f }, ppmDb { -140.0f }, dbfsDb { -140.0f };
     std::atomic<float> maxPeak { 0.0f };
     std::atomic<bool> peakFlag { false };
 
@@ -81,10 +79,9 @@ private:
         vuDb.store (gainToDb (vu.get()), std::memory_order_relaxed);
         ppmDb.store (gainToDb (ppm * 1.016), std::memory_order_relaxed);
         dbfsDb.store (gainToDb (dbfs), std::memory_order_relaxed);
-        splDb.store (gainToDb (std::sqrt (spl)), std::memory_order_relaxed);
     }
 
     Needle vu;
-    double ppm = 0, dbfs = 0, spl = 0;
-    double ppmAttack = 0, ppmRelease = 0, dbfsRelease = 0, splCoef = 0;
+    double ppm = 0, dbfs = 0;
+    double ppmAttack = 0, ppmRelease = 0, dbfsRelease = 0;
 };

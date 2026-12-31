@@ -1,13 +1,17 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "GainLink.h"
+#include "Bands.h"
 #include "MeterEngine.h"
-#include "Scales.h"
+#include "Level.h"
+#include "Spectrum.h"
 
-class NostalgicVUProcessor : public juce::AudioProcessor
+enum View { viewVU = 0, viewGonio, viewScope, viewCorr, viewFFT, viewLevel, numViews, viewConsole = numViews };
+enum LevelUnit { unitRMS = 0, unitPeak, unitLUFS, numUnits };
+
+class MeterProProcessor : public juce::AudioProcessor
 {
 public:
-    NostalgicVUProcessor();
+    MeterProProcessor();
 
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
@@ -18,7 +22,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "Nostalgic VU"; }
+    const juce::String getName() const override { return "Meter Pro V2"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -32,25 +36,31 @@ public:
 
     int choice (const char* id) const { return juce::roundToInt (state.getRawParameterValue (id)->load()); }
     float value (const char* id) const { return state.getRawParameterValue (id)->load(); }
-
-    // Lectura en las unidades de la carátula actual
-    float reading (int channel) const;
-    float rawGainChange (int channel) const { return grDb[channel].load(); }
+    int bandCount() const { static const int n[] { 4, 10, 31 }; return n[juce::jlimit (0, 2, choice ("bands"))]; }
+    void crossovers (float* f) const;        // siempre en orden, aunque los controles se crucen
+    int levelBands() const { static const int n[] { 4, 10, 31 }; return n[juce::jlimit (0, 2, choice ("lbands"))]; }
+    float levelOf (const std::array<std::atomic<float>, 2>&, bool peak = false) const;   // L, R, o los dos: promedio en RMS, el mayor en picos
+    float reading (int channel) const;       // valor de la aguja segun el modo
 
     juce::AudioProcessorValueTreeState state;
     ChannelMeter meters[2];
-    std::atomic<bool> linked { false };
+    PhaseMeter phase;
+    LevelMeter level;
+    Loudness loudness;
+    std::atomic<bool> paused { false };
+    std::atomic<int> fed { 3 };              // que lados reciben audio: 1 = L, 2 = R, 3 = los dos
+    Ring ring;
     std::atomic<juce::uint32> blocks { 0 };
-    std::atomic<int> editorWidth { 1140 };
+    std::atomic<int> editorsOpen { 0 }, skin { 0 }, tint { 0 };
+    std::atomic<float> zoom { 1.0f };
+
+    juce::CriticalSection captureLock;
+    Capture captures[4];
 
 private:
     template <typename T> void measure (juce::AudioBuffer<T>&);
-
     juce::AudioBuffer<float> scratch;
-    LevelTrace own, other;
-    double smooth[2] {}, traceCoef = 0.0;
-    Needle grNeedle[2];
-    std::atomic<float> grDb[2] { 0.0f, 0.0f };
+    RingWriter writer { ring };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NostalgicVUProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MeterProProcessor)
 };

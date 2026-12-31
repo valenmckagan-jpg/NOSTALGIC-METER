@@ -1,61 +1,103 @@
-NOSTALGIC VU 1.0.0
-Medidor analógico para Windows 10 y 11 (64 bits), formato VST3
+METER PRO V2
+Medidor para Windows 10 y 11 (64 bits): plugin VST3 y programa independiente
 Nostalgic Plugins - gratuito
 
 
 INSTALAR
-1. Copia la carpeta "Nostalgic VU.vst3" completa en:
+Cierra tu programa de audio y abre el instalador. Eso es todo.
+El instalador quita solo la versión anterior (Nostalgic Meter Pro).
+Para quitarlo: Configuración de Windows > Aplicaciones > Meter Pro V2.
+
+A mano: copia la carpeta "Meter Pro V2.vst3" completa en
    C:\Program Files\Common Files\VST3
-2. En Reaper: Options > Preferences > Plug-ins > VST > Re-scan.
-3. Busca "Nostalgic VU" en la lista de efectos.
+Si en Reaper no aparece: Options > Preferences > Plug-ins > VST > Re-scan.
 
 Windows puede avisar que el archivo viene de internet o de un editor
 desconocido, porque el plugin no tiene firma digital.
 
 
-MODOS
-VU     Volumen promedio (300 ms). 0 VU = el valor de la pantalla, en dBFS.
-PPM    Picos: sube rápido y baja lento. La marca 4 = el valor de la pantalla.
-dBFS   Nivel digital de pico. La pantalla guarda el máximo.
-SPL    Presión sonora. Necesita calibración (ver abajo).
-GR     Reducción de ganancia de un compresor (ver abajo).
+MEDIR LA PLACA DE AUDIO, SIN DAW
+Abre Meter Pro V2 desde el escritorio y entra en MENU > AUDIO:
+Driver      ASIO es el de tu interfaz (por ejemplo MOTU). Windows usa las
+            entradas que muestra Windows.
+Placa       La interfaz que quieres medir.
+Frecuencia  Al abrir usa las que ya tiene la placa. Si las cambias, cambian
+y Buffer    para toda la placa, también para los otros programas.
+Las entradas se eligen en la CONSOLA.
+PANEL DEL DRIVER abre la configuración del fabricante.
+
+El programa solo escucha: no manda sonido a las salidas.
+La próxima vez recuerda la placa y la consola.
+PANTALLA COMPLETA: tecla al lado de MENU, o F11. Escape para salir.
+Arriba se ven la frecuencia, los bits y el buffer que informa el driver.
+Luz roja o sin señal: revisa que otro programa no tenga tomado el driver, y en
+Windows, Configuración > Privacidad > Micrófono, que las aplicaciones de
+escritorio tengan permiso.
+
+
+CONSOLA (solo en el programa independiente)
+Aparece un canal por cada entrada física que informa el driver.
+Nombre      Clic = se mide o no se mide. Arriba: TODAS o NINGUNA.
+S y M       Solo y mute.
+L / R / L+R A qué lado del medidor va ese canal.
+STEREO 1-2  Une el par: los dos canales se manejan juntos.
+Fader       Ganancia de -90 a +10 dB. Doble clic = 0 dB. También se escribe.
+Todo esto cambia lo que se MIDE, no el sonido de la placa.
+Si un fader no está en 0, aparece GAIN: el nivel que ves ya no es el que entra
+por la placa.
+
+
+CONTADOR DE TIEMPO
+Números rojos: cuenta solo mientras hay señal. UMBRAL en AUTO aprende el ruido
+de fondo y detecta sonidos muy bajos; también se puede escribir un valor.
+Pausa y RESET actúan sobre el tiempo, los LUFS y el pico máximo.
+
+
+LO BÁSICO
+MENU       Arriba se elige la pantalla; abajo aparecen sus opciones.
+VALORES    Todos los números en naranja del menú se pueden escribir: clic,
+           valor, Enter. Escape cancela. Vale "12k", "0,5" o "0.5".
+           Doble clic en una barra = valor original.
+           La rueda del mouse también cambia el valor.
+PHASE      Correlación total: +1 en fase, 0 sin relación, -1 contrafase.
+BALANCE    Porcentaje de nivel de L y de R.
+FREEZE     Congela la pantalla. El sonido sigue normal.
 
 El plugin solo mide: el audio sale igual que como entra.
 
 
-CONTROLES
-MODE     Elige qué se mide.
-CAL      Calibra el medidor. Arrastra hacia arriba o abajo.
-         Shift = ajuste fino. Doble clic = valor original.
-RANGE    Escala normal, amplia o fina. Un clic pasa a la siguiente.
-METERS   1 medidor (muestra el canal más fuerte) o 2 (L y R).
-Pantalla Clic: borra el pico máximo. En GR, pone la aguja en 0.
-Texto bajo la pantalla, o clic derecho: enlace y tamaño de la ventana.
-PEAK     Se enciende cuando la señal llega a -1 dBFS.
+PANTALLAS
+VU METER       VU, PPM o dBFS, con uno o dos medidores.
+               La calibración dice cuántos dBFS equivalen a 0 VU.
+LEVEL METER    RMS, pico y LUFS a la vez. Clic en una tecla de abajo = las
+               barras muestran esa medición.
+               RMS: nivel promedio, en dBFS. Una senoide a tope marca 0.
+               PICO: las barras muestran el pico de cada banda; el número es
+                  el pico real más alto desde RESET, en dBTP. Rojo = pasó de 0.
+               4, 10 o 31 bandas, ponderación Z, A o C.
+               LUFS: integrado, corto plazo, momentáneo, rango y pico real,
+                  con historial y objetivo.
+GONIOMETER     Vertical = mono. Horizontal = contrafase.
+OSCILLOSCOPE   Rueda = zoom horizontal. Shift + rueda = zoom vertical.
+               Trigger deja quieta la onda. Canales L, R, L+R, MID y SIDE.
+CORRELATOR     Correlación por frecuencia, en 4, 10 o 31 bandas.
+               Con 4 bandas se pueden mover los cortes.
+FFT ANALYZER   Curva: inclinación de 0 a 12 dB por octava, con giro en 1 kHz.
+                  0 = nivel real de cada frecuencia. 3 = ruido rosa plano.
+               Graves / Agudos: desde y hasta qué frecuencia se mira
+                  (1 Hz a 96 kHz). La línea roja es Nyquist: con un proyecto
+                  a 48 kHz no hay audio por encima de 24 kHz.
+               Block size: 512 a 65536 muestras. Más grande = más detalle en
+                  graves, pero más lento. AUTO combina dos tamaños.
+               16, 24 o 32 BIT: el piso de la escala (-96, -144 o -192 dBFS).
+               A, B, C, D: clic captura el promedio de los últimos 3
+                  segundos. Otro clic la oculta o la muestra. Clic derecho la
+                  borra. CLR borra todas. Se guardan con el proyecto.
+
+ASPECTO Y COLOR   Frente negro o aluminio, color de los LEDs y tamaño.
+                  También se agranda arrastrando la esquina de abajo.
 
 
-MEDIR REDUCCIÓN DE GANANCIA
-En el mismo canal, en este orden:
-   1. Nostalgic VU (en cualquier modo que no sea GR)
-   2. Tu compresor
-   3. Otro Nostalgic VU, en modo GR
-Se conectan solos. La aguja descansa en 0 y baja según cuánto comprime.
-
-Si el compresor suma ganancia (make-up), deja sonar una parte donde no
-comprima y haz clic en la pantalla: la aguja vuelve a 0.
-
-Si dice NO LINK, falta el primer Nostalgic VU o el audio está detenido.
-Si no se conectan solos, elige el mismo número de enlace (1 a 8) en los dos.
-Usa un número distinto para cada canal.
-
-
-CALIBRAR SPL
-1. Reproduce ruido rosa a -20 dBFS RMS por tus monitores.
-2. Mídelo en tu lugar de escucha con un sonómetro (o una app del celular).
-3. En modo SPL, gira CAL hasta que la aguja marque lo mismo.
-La lectura vale mientras no cambies el volumen de los monitores. Es una
-referencia de trabajo, no un sonómetro certificado.
-
-
-Hecho con JUCE (juce.com). VST es una marca de Steinberg Media Technologies GmbH.
+Hecho con JUCE (juce.com). VST y ASIO son marcas de Steinberg Media
+Technologies GmbH.
 Tipografía Michroma, licencia SIL Open Font License 1.1.
